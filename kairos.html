@@ -140,6 +140,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 .popup.lungo{max-width:350px;font-size:13.5px;max-height:78vh;overflow:auto}
 
 /* --- v3: microfono che registra + archivio inascoltabile --- */
+.mic{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.mic img{-webkit-user-drag:none;user-drag:none}
 .mic.off img{opacity:.35;filter:saturate(0)}
 .mic .glifo{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;transition:opacity .15s ease}
 .mic.rec .glifo{opacity:1}
@@ -392,20 +394,27 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
         }
         chunks=[];
       };
-      rec.__keep=false; t0=Date.now(); rec.start(); recording=true; mic.classList.add('rec');
+      rec.onerror=function(ev){ toast('Errore di registrazione: '+((ev&&ev.error&&ev.error.name)||'sconosciuto')); recording=false; mic.classList.remove('rec'); };
+      rec.__keep=false; t0=Date.now(); recording=true; mic.classList.add('rec');
+      rec.start(250);
       try{navigator.vibrate&&navigator.vibrate(10)}catch(e){}
-    }catch(e){ toast('Registrazione non riuscita.'); recording=false; mic.classList.remove('rec'); }
+    }catch(e){ toast('Registrazione non riuscita: '+(e&&e.name?e.name:'errore')); recording=false; mic.classList.remove('rec'); }
   }
   function stopRec(keep){
     if(rec&&recording){ rec.__keep=!!keep; try{rec.stop()}catch(e){recording=false;mic.classList.remove('rec')} }
   }
   function dentro(e){var r=mic.getBoundingClientRect(),m=36;return e.clientX>=r.left-m&&e.clientX<=r.right+m&&e.clientY>=r.top-m&&e.clientY<=r.bottom+m}
   mic.addEventListener('pointerdown',function(e){
+    e.preventDefault();
     if(micNegato){ toast('Microfono non disponibile.'); return }
     holding=true; inside=true; mic.classList.add('down');
     try{mic.setPointerCapture(e.pointerId)}catch(x){}
-    if(stream) startRec();
-    else chiediMic().then(function(ok){ if(ok&&holding) startRec(); });
+    if(stream && stream.getAudioTracks().some(function(t){return t.readyState==='live'})) startRec();
+    else chiediMic().then(function(ok){
+      if(!ok) return;
+      if(holding) startRec();
+      else toast('Microfono attivo. Tieni premuto per registrare.');
+    });
   });
   mic.addEventListener('pointermove',function(e){ if(holding) inside=dentro(e) });
   function fine(e,ok){ if(!holding) return; holding=false; mic.classList.remove('down'); stopRec(ok&&inside); }
