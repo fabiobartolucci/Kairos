@@ -21,12 +21,13 @@ css.textContent=[
 '#rito{position:absolute;inset:0;z-index:40;opacity:0;visibility:hidden;overflow:hidden;background:#142130;transition:opacity 1.2s ease,visibility 0s 1.2s}',
 '#rito.on{opacity:1;visibility:visible;transition:opacity 1.2s ease}',
 '#rito .rb{position:absolute;width:150px;height:150px;will-change:transform,opacity}',
-'#rito .rb img{width:100%;height:100%;display:block}',
-'#rito .bl{position:absolute;inset:0;border-radius:50%;pointer-events:none}',
-'#rito .bl.iri{mix-blend-mode:screen;background:conic-gradient(from 0deg,rgba(159,193,218,.0),rgba(159,193,218,.55) 18%,rgba(214,200,236,.35) 36%,rgba(121,225,251,.0) 55%,rgba(255,226,206,.35) 75%,rgba(159,193,218,.0));-webkit-mask:radial-gradient(circle,transparent 52%,#000 80%,transparent 98%);mask:radial-gradient(circle,transparent 52%,#000 80%,transparent 98%)}',
-'#rito .bl.luce{mix-blend-mode:screen;background:radial-gradient(ellipse 14% 9% at 30% 24%,rgba(255,255,255,.95),rgba(255,255,255,0) 100%),radial-gradient(ellipse 26% 5% at 68% 82%,rgba(234,244,252,.7),rgba(234,244,252,0) 100%)}',
-'#rito .bl.ombra{background:radial-gradient(circle at 62% 70%,rgba(8,16,28,.55) 0%,rgba(8,16,28,0) 55%);clip-path:circle(49%)}',
-'#rito .bl.bordo{box-shadow:inset 0 0 14px 2px rgba(234,244,252,.55),0 0 22px 4px rgba(159,193,218,.35)}',
+'#rito .rb img{width:100%;height:100%;display:block;filter:brightness(1.3) saturate(1.1)}',
+'.bolla{position:relative}','.bolla img{transition:filter 1.1s ease}','.bolla.on img{filter:brightness(1.3) saturate(1.1) drop-shadow(0 0 14px rgba(159,193,218,.45))}',
+'.bl{position:absolute;inset:0;border-radius:50%;pointer-events:none}',
+'.bl.iri{mix-blend-mode:screen;background:conic-gradient(from 0deg,rgba(159,193,218,.0),rgba(159,193,218,.55) 18%,rgba(214,200,236,.35) 36%,rgba(121,225,251,.0) 55%,rgba(255,226,206,.35) 75%,rgba(159,193,218,.0));-webkit-mask:radial-gradient(circle,transparent 52%,#000 80%,transparent 98%);mask:radial-gradient(circle,transparent 52%,#000 80%,transparent 98%)}',
+'.bl.luce{mix-blend-mode:screen;background:radial-gradient(ellipse 14% 9% at 30% 24%,rgba(255,255,255,.95),rgba(255,255,255,0) 100%),radial-gradient(ellipse 26% 5% at 68% 82%,rgba(234,244,252,.7),rgba(234,244,252,0) 100%)}',
+'.bl.ombra{background:radial-gradient(circle at 62% 70%,rgba(8,16,28,.55) 0%,rgba(8,16,28,0) 55%);clip-path:circle(49%)}',
+'.bl.bordo{box-shadow:inset 0 0 14px 2px rgba(234,244,252,.55),0 0 22px 4px rgba(159,193,218,.35)}',
 '#rito .rev{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}',
 '#rito .rev img{width:100%;max-width:430px;display:block;opacity:0;filter:brightness(0) contrast(1.25);transition:opacity 3s cubic-bezier(.3,.1,.2,1),filter 3s cubic-bezier(.3,.1,.2,1)}',
 '#rito .rev.go img{opacity:1;filter:none}',
@@ -381,6 +382,21 @@ async function cercaAudio(ctx,nome){
   }
   return null;
 }
+
+/* ================= bolla del menu: accesa = luci e ombre vive ================= */
+var BM=$('#bolla'), LM={}, kM=0;
+['iri','luce','ombra','bordo'].forEach(function(n){var d=document.createElement('div'); d.className='bl '+n; d.style.opacity='0'; BM.appendChild(d); LM[n]=d;});
+(function menuLoop(){
+  requestAnimationFrame(menuLoop);
+  var on=BM.classList.contains('on'); kM+=((on?1:0)-kM)*0.04; if(kM<0.002&&!on){ if(LM.iri.style.opacity!=='0') ['iri','luce','ombra','bordo'].forEach(function(n){LM[n].style.opacity='0'}); BM.style.transform=''; return; }
+  var t=performance.now()/1000, a=t*0.35, ph=0.5+0.5*Math.sin(t*1.2);
+  var mp=0.012*Math.sin(t*1.6)+0.006*Math.sin(t*3.1);
+  BM.style.transform='scale('+(1+mp*kM).toFixed(4)+')';
+  LM.iri.style.transform='rotate('+(t*9).toFixed(1)+'deg)'; LM.iri.style.opacity=((0.2+0.1*ph)*kM).toFixed(3);
+  LM.luce.style.transform='translate('+(9*Math.cos(a)).toFixed(1)+'%,'+(6*Math.sin(a*1.3)).toFixed(1)+'%) rotate('+(14*Math.sin(t*0.5)).toFixed(1)+'deg)'; LM.luce.style.opacity=((0.6+0.25*ph)*kM).toFixed(3);
+  LM.ombra.style.transform='translate('+(-7*Math.cos(a*0.8+1)).toFixed(1)+'%,'+(-6*Math.sin(a)).toFixed(1)+'%)'; LM.ombra.style.opacity=((0.4-0.1*ph)*kM).toFixed(3);
+  LM.bordo.style.opacity=((0.35+0.3*ph)*kM).toFixed(3);
+})();
 
 /* ================= il rito (3.1 – 3.2) ================= */
 var rito=document.createElement('div'); rito.id='rito';
