@@ -81,7 +81,7 @@ async function genera(parts,tent){
       return estraiJSON(j);
     }catch(e){
       ultimo=e;
-      if((e.status===429 && /limit:\s*0\b|per day|PerDay/i.test(e.message||'')) || e.status===404 || /no longer available|not found|not supported|deprecated/i.test(e.message||'')){
+      if((e.status===429 && /limit:\s*0\b|per day|PerDay/i.test(e.message||'')) || e.status===404 || e.status===503 || /high demand|overloaded/i.test(e.message||'') || /no longer available|not found|not supported|deprecated/i.test(e.message||'')){
         /* quota gratuita nulla o esaurita per questo modello: passa al successivo */
         scartati[usato]=1;
         var alt=G.lista.filter(function(n){return !scartati[n]})[0];
@@ -89,7 +89,7 @@ async function genera(parts,tent){
         G.model=alt; salvaG(); riempiModelli(G.lista); i--; continue;
       }
       if(e.status && e.status>=400 && e.status<500 && e.status!==429 && e.status!==408) throw e;
-      await sleep((e.status===429?6000:1500)*(i+1));
+      await sleep((e.status===429||e.status===503?6000:1500)*(i+1));
     }
   }
   throw ultimo||new Error('errore sconosciuto');
