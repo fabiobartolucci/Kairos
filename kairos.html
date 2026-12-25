@@ -204,7 +204,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
     </div>
     <nav class="menu"><button class="voce" data-go="mio">Il mio Kairos</button></nav>
     <div class="rz" id="rz" aria-hidden="true"></div>
-    <div class="microfooter"><span>Chi è Kairos •</span> <span>Hai bisogno di aiuto? •</span> <span>Ripristina acquisti •</span> <span>Privacy Policy •</span> <span id="ver">Kairos V 1.1</span></div>
+    <div class="microfooter"><span>Chi è Kairos •</span> <span>Hai bisogno di aiuto? •</span> <span>Ripristina acquisti •</span> <span>Privacy Policy •</span> <span id="ver">Kairos V 1.2</span></div>
   </section>
 
   <section class="page" id="mio">
@@ -368,7 +368,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
     onClosePop=function(){ lancioLetto=true; $('#qmL').classList.remove('glow'); var b=$('#bolla'); b.classList.remove('off'); b.classList.add('on'); };
   });
   $('#bolla').addEventListener('click',function(){
-    if(this.classList.contains('on')) toast('Il Giorno Zero non fa parte di questa versione di prova.');
+    if(this.classList.contains('on') && window.GZ) window.GZ.avvia();
   });
 
   /* ---------- Parlami di te: registrazione ---------- */
@@ -542,7 +542,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 
   /* ---------- reset di test: 10 secondi sulla zona vuota della home ---------- */
   var rz=$('#rz'), rgen=$('#rgen'), rt=0;
-  function rzStart(){ clearTimeout(rt); rt=setTimeout(function(){ rgen.classList.add('on'); },10000); }
+  function rzStart(){ clearTimeout(rt); rt=setTimeout(function(){ if(window.GZ) window.GZ.pannello(); },10000); }
   function rzStop(){ clearTimeout(rt); }
   rz.addEventListener('touchstart',function(e){ e.preventDefault(); rzStart(); },{passive:false});
   rz.addEventListener('touchend',function(e){ e.preventDefault(); rzStop(); },{passive:false});
@@ -552,8 +552,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   rz.addEventListener('pointerleave',function(e){ if(e.pointerType!=='touch') rzStop(); });
   rz.addEventListener('contextmenu',function(e){ e.preventDefault() });
   document.addEventListener('click',function(e){ if(rgen.classList.contains('on') && e.target!==rgen) rgen.classList.remove('on'); },true);
-  rgen.addEventListener('click',function(e){
-    e.stopPropagation(); rgen.classList.remove('on');
+  function doReset(){
     Object.keys(foto).forEach(function(k){ togli(k) });
     mem.audio=[]; mem.foto={};
     if(db){ tx('audio','readwrite',function(st){st.clear()}); tx('foto','readwrite',function(st){st.clear()}); }
@@ -561,7 +560,17 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
     obiettivo=''; ta.value=''; try{localStorage.removeItem('kairos_obiettivo')}catch(x){}
     lancioLetto=false; tuttoPronto=false; refreshReq();
     toast('Esperienza rigenerata.');
-  });
+  }
+
+  /* ---------- ponte verso il Giorno Zero ---------- */
+  var _rr=refreshReq;
+  refreshReq=function(){ _rr(); if(window.GZ) window.GZ.aggiorna(tuttoPronto); };
+  window.K={
+    foto:function(){return foto}, obiettivo:function(){return obiettivo}, nAudio:function(){return nAudio},
+    pronto:function(){return tuttoPronto},
+    audios:function(){return getAll('audio')},
+    reset:function(){ doReset(); }
+  };
 
   /* ---------- caricamento iniziale ---------- */
   function init(){
@@ -598,6 +607,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   
 })();
 </script>
+<script src="giornozero.js?v=1.2"></script>
 
 </body>
 </html>
