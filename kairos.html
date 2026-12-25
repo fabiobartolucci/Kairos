@@ -204,7 +204,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
     </div>
     <nav class="menu"><button class="voce" data-go="mio">Il mio Kairos</button></nav>
     <div class="rz" id="rz" aria-hidden="true"></div>
-    <div class="microfooter"><span>Chi è Kairos •</span> <span>Hai bisogno di aiuto? •</span> <span>Ripristina acquisti •</span> <span>Privacy Policy •</span> <span id="ver">Kairos V 1.6</span></div>
+    <div class="microfooter"><span>Chi è Kairos •</span> <span>Hai bisogno di aiuto? •</span> <span>Ripristina acquisti •</span> <span>Privacy Policy •</span> <span id="ver">Kairos V 1.7</span></div>
   </section>
 
   <section class="page" id="mio">
@@ -313,7 +313,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   ta.value=obiettivo;
   var nAudio=0, foto={};            /* foto[id] = {blob,url} */
   var REQ=['o0','o1','a0','b0'];
-  var lancioLetto=false;
+  var lancioLetto=false, lancioMem=false; try{lancioMem=localStorage.getItem('kairos_lancio')==='1'}catch(x){}
 
   /* ---------- navigazione ---------- */
   var stack=['home'], current='home', hist=true;
@@ -354,6 +354,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
       req.classList.add('hide');
       setTimeout(function(){ if(!tuttoPronto) return; pr.classList.add('on'); q.classList.add('show'); },700);
       tuttoPronto=true;
+      if(!lancioLetto && lancioMem) lancioLetto=true;
       q.classList.toggle('glow',!lancioLetto);
       if(lancioLetto){b.classList.remove('off');b.classList.add('on')}
       else{b.classList.add('off');b.classList.remove('on')}
@@ -365,7 +366,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   }
   $('#qmL').addEventListener('click',function(){
     openPop('lancio',true);
-    onClosePop=function(){ lancioLetto=true; $('#qmL').classList.remove('glow'); var b=$('#bolla'); b.classList.remove('off'); b.classList.add('on'); };
+    onClosePop=function(){ lancioLetto=true; try{localStorage.setItem('kairos_lancio','1')}catch(x){} $('#qmL').classList.remove('glow'); var b=$('#bolla'); b.classList.remove('off'); b.classList.add('on'); };
   });
   $('#bolla').addEventListener('click',function(){
     if(this.classList.contains('on') && window.GZ) window.GZ.avvia();
@@ -558,7 +559,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
     if(db){ tx('audio','readwrite',function(st){st.clear()}); tx('foto','readwrite',function(st){st.clear()}); }
     nAudio=0; drawSegni();
     obiettivo=''; ta.value=''; try{localStorage.removeItem('kairos_obiettivo')}catch(x){}
-    lancioLetto=false; tuttoPronto=false; refreshReq();
+    lancioLetto=false; lancioMem=false; try{localStorage.removeItem('kairos_lancio')}catch(x){} tuttoPronto=false; refreshReq();
     toast('Esperienza rigenerata.');
   }
 
@@ -607,7 +608,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   
 })();
 </script>
-<script src="giornozero.js?v=1.6"></script>
+<script src="giornozero.js?v=1.7"></script>
 
 </body>
 </html>

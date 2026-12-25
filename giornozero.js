@@ -21,14 +21,8 @@ css.textContent=[
 '#rito{position:absolute;inset:0;z-index:40;opacity:0;visibility:hidden;overflow:hidden;background:#142130;transition:opacity 1.2s ease,visibility 0s 1.2s}',
 '#rito.on{opacity:1;visibility:visible;transition:opacity 1.2s ease}',
 '#rito .rb{position:absolute;width:150px;height:150px;will-change:transform,opacity}',
-'#rito .rb img{width:100%;height:100%;display:block;filter:brightness(1.3) saturate(1.1)}',
-'.bolla{position:relative}','.bolla img{transition:filter 1.1s ease}','.bolla.on img{filter:brightness(1.3) saturate(1.1) drop-shadow(0 0 14px rgba(159,193,218,.45))}',
-'.bl{position:absolute;inset:0;border-radius:50%;pointer-events:none}',
-'.blc{position:absolute;inset:3%;border-radius:50%;overflow:hidden;pointer-events:none;-webkit-mask-image:radial-gradient(circle,#000 99%,transparent 100%);mask-image:radial-gradient(circle,#000 99%,transparent 100%)}',
-'.bl.iri{mix-blend-mode:screen;background:conic-gradient(from 0deg,rgba(159,193,218,.0),rgba(159,193,218,.55) 18%,rgba(214,200,236,.35) 36%,rgba(121,225,251,.0) 55%,rgba(255,226,206,.35) 75%,rgba(159,193,218,.0));-webkit-mask:radial-gradient(circle,transparent 52%,#000 80%,transparent 98%);mask:radial-gradient(circle,transparent 52%,#000 80%,transparent 98%)}',
-'.bl.luce{mix-blend-mode:screen;background:radial-gradient(ellipse 14% 9% at 30% 24%,rgba(255,255,255,.95),rgba(255,255,255,0) 100%),radial-gradient(ellipse 26% 5% at 68% 82%,rgba(234,244,252,.7),rgba(234,244,252,0) 100%)}',
-'.bl.ombra{background:radial-gradient(circle at 62% 70%,rgba(8,16,28,.55) 0%,rgba(8,16,28,0) 55%)}',
-'.bl.bordo{box-shadow:inset 0 0 14px 2px rgba(234,244,252,.55),0 0 22px 4px rgba(159,193,218,.35)}',
+'#rito .rb img,.bolla img{position:absolute;left:0;top:0;width:100%;height:100%;display:block;will-change:transform}',
+'.bolla{position:relative}',
 '#rito .rev{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}',
 '#rito .rev img{width:100%;max-width:430px;display:block;opacity:0;filter:brightness(0) contrast(1.25);transition:opacity 3s cubic-bezier(.3,.1,.2,1),filter 3s cubic-bezier(.3,.1,.2,1)}',
 '#rito .rev.go img{opacity:1;filter:none}',
@@ -393,24 +387,28 @@ async function cercaAudio(ctx,nome){
   return null;
 }
 
+/* la bolla è fatta di tre livelli: corpo senza riflessi + riflesso in alto a sinistra + striscia in basso a destra */
 function mkLayers(parent){
-  var L={}, c=document.createElement('div'); c.className='blc'; parent.appendChild(c);
-  ['iri','luce','ombra'].forEach(function(n){var d=document.createElement('div'); d.className='bl '+n; d.style.opacity='0'; c.appendChild(d); L[n]=d;});
-  var b=document.createElement('div'); b.className='bl bordo'; b.style.opacity='0'; parent.appendChild(b); L.bordo=b;
+  var im=parent.querySelector('img'); if(im) im.src='bolla-base.png';
+  var L={};
+  [['lu1','bolla-luce1.png'],['lu2','bolla-luce2.png']].forEach(function(p){
+    var d=document.createElement('img'); d.src=p[1]; d.alt=''; parent.appendChild(d); L[p[0]]=d;
+  });
   return L;
 }
+/* i riflessi si avvicinano al bordo quando la bolla si espande (ph 0..1) */
+function riflessi(L,ph){
+  L.lu1.style.transform='scale('+(1+0.15*ph).toFixed(4)+')';
+  L.lu2.style.transform='scale('+(1+0.085*ph).toFixed(4)+')';
+}
 /* ================= bolla del menu: accesa = luci e ombre vive ================= */
-var BM=$('#bolla'), kM=0, LM=mkLayers(BM);
+var BM=$('#bolla'), LM=mkLayers(BM);
 (function menuLoop(){
   requestAnimationFrame(menuLoop);
-  var on=BM.classList.contains('on'); kM+=((on?1:0)-kM)*0.04; if(kM<0.002&&!on){ if(LM.iri.style.opacity!=='0') ['iri','luce','ombra','bordo'].forEach(function(n){LM[n].style.opacity='0'}); BM.style.transform=''; return; }
-  var t=performance.now()/1000, a=t*0.35, ph=0.5+0.5*Math.sin(t*1.2);
-  var mp=0.012*Math.sin(t*1.6)+0.006*Math.sin(t*3.1);
-  BM.style.transform='scale('+(1+mp*kM).toFixed(4)+')';
-  LM.iri.style.transform='rotate('+(t*9).toFixed(1)+'deg)'; LM.iri.style.opacity=((0.2+0.1*ph)*kM).toFixed(3);
-  LM.luce.style.transform='translate('+(9*Math.cos(a)).toFixed(1)+'%,'+(6*Math.sin(a*1.3)).toFixed(1)+'%) rotate('+(14*Math.sin(t*0.5)).toFixed(1)+'deg)'; LM.luce.style.opacity=((0.6+0.25*ph)*kM).toFixed(3);
-  LM.ombra.style.transform='translate('+(-7*Math.cos(a*0.8+1)).toFixed(1)+'%,'+(-6*Math.sin(a)).toFixed(1)+'%)'; LM.ombra.style.opacity=((0.4-0.1*ph)*kM).toFixed(3);
-  LM.bordo.style.opacity=((0.35+0.3*ph)*kM).toFixed(3);
+  if(!BM.classList.contains('on')){ BM.style.transform=''; riflessi(LM,0); return; }
+  var t=performance.now()/1000, mp=0.012*Math.sin(t*1.6)+0.006*Math.sin(t*3.1);
+  BM.style.transform='scale('+(1+mp).toFixed(4)+')';
+  riflessi(LM,0.5+0.5*Math.sin(t*1.6));
 })();
 
 /* ================= il rito (3.1 – 3.2) ================= */
@@ -464,19 +462,8 @@ async function avvia(){
     var mp=0.006*Math.sin(t*2.1)+0.004*Math.sin(t*3.7+1);
     /* leggera deformazione gelatinosa */
     var wx=0.012*Math.sin(t*0.9)+0.006*Math.sin(t*2.3), wy=-wx*0.8+0.005*Math.sin(t*1.7+0.5);
-    rb.style.transform='scale('+(sc*(1+mp)*(1+wx)).toFixed(4)+','+(sc*(1+mp)*(1+wy)).toFixed(4)+')'; rb.style.opacity=op.toFixed(3);
-    /* luci e ombre che si muovono: riflessi che scorrono, iridescenza che ruota, ombra che segue il respiro */
-    var a=t*0.35;
-    L.iri.style.transform='rotate('+(t*9).toFixed(1)+'deg)'; L.iri.style.opacity=(0.16+0.16*ph+0.04*Math.sin(t*1.3)).toFixed(3);
-    L.luce.style.transform='translate('+(9*Math.cos(a)).toFixed(1)+'%,'+(6*Math.sin(a*1.3)).toFixed(1)+'%) rotate('+(14*Math.sin(t*0.5)).toFixed(1)+'deg)';
-    L.luce.style.opacity=(0.55+0.3*ph+0.1*Math.sin(t*1.9)).toFixed(3);
-    L.ombra.style.transform='translate('+(-7*Math.cos(a*0.8+1)).toFixed(1)+'%,'+(-6*Math.sin(a)).toFixed(1)+'%)';
-    L.ombra.style.opacity=(0.5-0.25*ph+0.08*Math.sin(t*1.1)).toFixed(3);
-    L.bordo.style.opacity=(0.25+0.5*ph).toFixed(3);
-    /* rivelazione: dal secondo 93, appena frase e immagine sono pronte */
-    if(t>=93 && !S.riv){
-      if(prep.stato==='pronta'||t>=93+45||(prep.stato==='errore'&&t>=93+8)){ rivela(prep.stato==='pronta'); }
-    }
+    rb.style.transform='scale('+(sc*(1+mp)).toFixed(4)+')'; rb.style.opacity=op.toFixed(3);
+    riflessi(L,ease(ph));
   })();
 }
 async function rivela(ok){
