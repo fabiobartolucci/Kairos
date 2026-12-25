@@ -16,7 +16,7 @@ css.textContent=[
 '.gzp input,.gzp select{width:100%;box-sizing:border-box;padding:12px;font:inherit;font-size:14px;color:#E3E9EF;background:#0f1b2a;border:1px solid rgba(227,233,239,.18);border-radius:10px}',
 '.gzp button{display:block;width:100%;margin-top:12px;padding:13px;font:inherit;font-size:15px;color:#E3E9EF;border:1px solid rgba(227,233,239,.28);border-radius:12px;background:transparent}',
 '.gzp button:active{background:rgba(227,233,239,.06)}',
-'.gzp .st{font-size:12px;line-height:1.5;color:rgba(227,233,239,.6);margin-top:8px;word-break:break-word}',
+'.gzp .st{white-space:pre-line;font-size:12px;line-height:1.5;color:rgba(227,233,239,.6);margin-top:8px;word-break:break-word}',
 '.gzp .sep{height:1px;background:rgba(227,233,239,.12);margin:18px 0 6px}',
 '#rito{position:absolute;inset:0;z-index:40;opacity:0;visibility:hidden;overflow:hidden;background:#142130;transition:opacity 1.2s ease,visibility 0s 1.2s}',
 '#rito.on{opacity:1;visibility:visible;transition:opacity 1.2s ease}',
@@ -352,7 +352,7 @@ $('#gr').addEventListener('click',function(){ pan.classList.remove('open'); K.re
 function aggiornaPannello(){
   var t='Pre-elaborazione: '+prep.stato+(prep.nota?(' — '+prep.nota):'')+(prep.stato==='errore'?(' — '+prep.err):'');
   if(prep.stato==='errore') t='Pre-elaborazione: errore — '+prep.nota;
-  gps.textContent=t;
+  gps.textContent=t+(rlog.length?('\nUltimo rito: '+rlog.join(' · ')):'');
 }
 function pannello(){ aggiornaPannello(); pan.classList.add('open'); }
 
@@ -416,7 +416,8 @@ var rito=document.createElement('div'); rito.id='rito';
 rito.innerHTML='<div class="rb" id="rb"></div><div class="rev" id="rrev"><img id="rimg" alt=""><p id="rfr"></p></div>'+
  '<button class="rbtn" id="rstop">Interrompi</button><button class="rbtn" id="rfine">Fine prova</button>';
 APP.appendChild(rito);
-var attivo=false, S=null;
+var attivo=false, S=null, rlog=[];
+function LOG(m){ rlog.push(m); if(rlog.length>8) rlog.shift(); aggiornaPannello(); }
 function mix(a,b,t){return Math.round(a+(b-a)*t)}
 function ease(p){var s=p*p*(3-2*p);return 0.5*p+0.5*s}
 
@@ -444,6 +445,7 @@ async function avvia(){
   var prog=[['accoglienza',2],['clip01',12],['clip02',17.5],['clip07',45],['clip08',50.5],['clip13',78],['clip14',83.5]];
   var T0=ctx.currentTime+0.4, srcs=[];
   prog.forEach(function(p){ var s=ctx.createBufferSource(); s.buffer=bufs[p[0]]; var gn=ctx.createGain(); gn.gain.value=0.9; s.connect(gn); gn.connect(ctx.destination); s.start(T0+p[1]); srcs.push(s); });
+  rlog=[]; LOG('rito avviato, audio veri: '+(veri.length||'nessuno')+', preparazione '+prep.stato);
   S={ctx:ctx,T0:T0,srcs:srcs,wl:wl,raf:0,riv:false,pronto:false,veri:veri};
   var stopT=0;
   rito.onclick=function(){ if(!S) return; var b=$('#rstop'); if(S.riv && !b.classList.contains('on') ) {} b.classList.add('on'); clearTimeout(stopT); stopT=setTimeout(function(){b.classList.remove('on')},3000); };
@@ -453,7 +455,8 @@ async function avvia(){
     if(!S) return; S.raf=requestAnimationFrame(ciclo);
     var t=ctx.currentTime-T0;
     /* sfondo: dal Blu Guado al nero in 12 s */
-    var k=Math.max(0,Math.min(1,t/12)); rito.style.background='rgb('+mix(20,0,k)+','+mix(33,0,k)+','+mix(48,0,k)+')';
+    var k=Math.max(0,Math.min(1,t/12)); var bgc='rgb('+mix(20,0,k)+','+mix(33,0,k)+','+mix(48,0,k)+')'; rito.style.background=bgc;
+    if(bgc!==S.lastbg){ S.lastbg=bgc; var tc=document.querySelector('meta[name=theme-color]'); if(tc) tc.setAttribute('content','#'+[mix(20,0,k),mix(33,0,k),mix(48,0,k)].map(function(x){return ('0'+x.toString(16)).slice(-2)}).join('')); document.documentElement.style.background=bgc; document.body.style.background=bgc; rb.firstChild.style.filter='brightness('+(1-0.82*k).toFixed(3)+')'; }
     /* respiro: 7 cicli da 11 s (5,5 inspira + 5,5 espira) a partire dal secondo 12 */
     var sc=1, op=1, ph=0, MAX=1.38;
     if(t>=12 && t<89){ var c=(t-12)%11; ph=c<5.5?c/5.5:1-(c-5.5)/5.5; sc=1+(MAX-1)*ease(ph); }
@@ -464,10 +467,14 @@ async function avvia(){
     var wx=0.012*Math.sin(t*0.9)+0.006*Math.sin(t*2.3), wy=-wx*0.8+0.005*Math.sin(t*1.7+0.5);
     rb.style.transform='scale('+(sc*(1+mp)).toFixed(4)+')'; rb.style.opacity=op.toFixed(3);
     riflessi(L,ease(ph));
+    /* rivelazione: dal secondo 93, appena frase e immagine sono pronte */
+    if(t>=93 && !S.riv){
+      if(prep.stato==='pronta'||t>=93+45||(prep.stato==='errore'&&t>=93+8)){ rivela(prep.stato==='pronta'); }
+    }
   })();
 }
 async function rivela(ok){
-  S.riv=true;
+  S.riv=true; LOG('rivelazione avviata a t='+(S.ctx.currentTime-S.T0).toFixed(1)+' s, esito '+(ok?'ok':'ripiego'));
   var url, frase;
   if(ok){ url=URL.createObjectURL(prep.img); frase=prep.frase; }
   else{
@@ -475,7 +482,10 @@ async function rivela(ok){
     try{ var r=await renderPOV(foto[ks[0]].blob,null); url=URL.createObjectURL(await canvasBlob(r.canvas)); }catch(e){ url=''; }
     frase=FALLBACK_FRASE;
   }
-  var im=$('#rimg'); im.onload=function(){ void $('#rrev').offsetWidth; $('#rrev').classList.add('go'); setTimeout(function(){ $('#rfine').classList.add('on'); },3000+4000); };
+  var im=$('#rimg'), fatto=false;
+  function vai(m){ if(fatto) return; fatto=true; LOG('immagine: '+m); void $('#rrev').offsetWidth; $('#rrev').classList.add('go'); setTimeout(function(){ $('#rfine').classList.add('on'); },7000); }
+  im.onload=function(){vai('caricata '+im.naturalWidth+'x'+im.naturalHeight)}; im.onerror=function(){vai('NON caricata')};
+  setTimeout(function(){vai('timeout')},2500);
   $('#rfr').textContent=frase; im.src=url;
 }
 function fine(){
@@ -485,8 +495,9 @@ function fine(){
   try{S.ctx.close()}catch(e){}
   try{S.wl&&S.wl.release()}catch(e){}
   S=null; attivo=false;
+  var tc=document.querySelector('meta[name=theme-color]'); if(tc) tc.setAttribute('content','#142130'); document.documentElement.style.background=''; document.body.style.background='';
   rito.classList.remove('on'); $('#rrev').classList.remove('go'); $('#rstop').classList.remove('on'); $('#rfine').classList.remove('on');
 }
 
-window.GZ={aggiorna:aggiorna,avvia:avvia,pannello:pannello,chiave:function(){return !!G.key}};
+window.GZ={dbg:function(){return JSON.stringify({S:!!S,t:S&&+(S.ctx.currentTime-S.T0).toFixed(1),riv:S&&S.riv,st:prep.stato,cs:S&&S.ctx.state,log:rlog})},aggiorna:aggiorna,avvia:avvia,pannello:pannello,chiave:function(){return !!G.key}};
 })();
