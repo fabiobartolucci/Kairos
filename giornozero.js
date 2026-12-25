@@ -22,6 +22,11 @@ css.textContent=[
 '#rito.on{opacity:1;visibility:visible;transition:opacity 1.2s ease}',
 '#rito .rb{position:absolute;width:150px;height:150px;will-change:transform,opacity}',
 '#rito .rb img{width:100%;height:100%;display:block}',
+'#rito .bl{position:absolute;inset:0;border-radius:50%;pointer-events:none}',
+'#rito .bl.iri{mix-blend-mode:screen;background:conic-gradient(from 0deg,rgba(159,193,218,.0),rgba(159,193,218,.55) 18%,rgba(214,200,236,.35) 36%,rgba(121,225,251,.0) 55%,rgba(255,226,206,.35) 75%,rgba(159,193,218,.0));-webkit-mask:radial-gradient(circle,transparent 52%,#000 80%,transparent 98%);mask:radial-gradient(circle,transparent 52%,#000 80%,transparent 98%)}',
+'#rito .bl.luce{mix-blend-mode:screen;background:radial-gradient(ellipse 14% 9% at 30% 24%,rgba(255,255,255,.95),rgba(255,255,255,0) 100%),radial-gradient(ellipse 26% 5% at 68% 82%,rgba(234,244,252,.7),rgba(234,244,252,0) 100%)}',
+'#rito .bl.ombra{background:radial-gradient(circle at 62% 70%,rgba(8,16,28,.55) 0%,rgba(8,16,28,0) 55%);clip-path:circle(49%)}',
+'#rito .bl.bordo{box-shadow:inset 0 0 14px 2px rgba(234,244,252,.55),0 0 22px 4px rgba(159,193,218,.35)}',
 '#rito .rev{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}',
 '#rito .rev img{width:100%;max-width:430px;display:block;opacity:0;filter:brightness(0) contrast(1.25);transition:opacity 3s cubic-bezier(.3,.1,.2,1),filter 3s cubic-bezier(.3,.1,.2,1)}',
 '#rito .rev.go img{opacity:1;filter:none}',
@@ -34,9 +39,10 @@ document.head.appendChild(css);
 
 /* ================= stato Gemini ================= */
 var API='https://generativelanguage.googleapis.com/v1beta/';
-var G={key:'',model:''};
-try{G.key=localStorage.getItem('kairos_gkey')||'';G.model=localStorage.getItem('kairos_gmodel')||''}catch(e){}
-function salvaG(){try{localStorage.setItem('kairos_gkey',G.key);localStorage.setItem('kairos_gmodel',G.model)}catch(e){}}
+var G={key:'',model:'',lista:[]};
+try{G.key=localStorage.getItem('kairos_gkey')||'';G.model=localStorage.getItem('kairos_gmodel')||'';G.lista=JSON.parse(localStorage.getItem('kairos_glista')||'[]')}catch(e){}
+function salvaG(){try{localStorage.setItem('kairos_gkey',G.key);localStorage.setItem('kairos_gmodel',G.model);localStorage.setItem('kairos_glista',JSON.stringify(G.lista))}catch(e){}}
+var scartati={};
 
 function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
 function gfetch(path,opt,ms){
@@ -62,17 +68,26 @@ function estraiJSON(j){
 /* chiamata generateContent con tentativi (429, 5xx, timeout, JSON non valido) */
 async function genera(parts,tent){
   var ultimo;
-  for(var i=0;i<(tent||4);i++){
+  var i=-1, max=tent||4;
+  while(++i<max){
+    var usato=G.model;
     try{
-      var j=await gfetch('models/'+G.model.replace(/^models\//,'')+':generateContent',{
+      var j=await gfetch('models/'+usato.replace(/^models\//,'')+':generateContent',{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({contents:[{role:'user',parts:parts}],generationConfig:{responseMimeType:'application/json',temperature:0.9}})
       },120000);
       return estraiJSON(j);
     }catch(e){
       ultimo=e;
+      if(e.status===429 && /limit:\s*0\b|per day|PerDay/i.test(e.message||'')){
+        /* quota gratuita nulla o esaurita per questo modello: passa al successivo */
+        scartati[usato]=1;
+        var alt=G.lista.filter(function(n){return !scartati[n]})[0];
+        if(!alt) throw e;
+        G.model=alt; salvaG(); riempiModelli(G.lista); i--; continue;
+      }
       if(e.status && e.status>=400 && e.status<500 && e.status!==429 && e.status!==408) throw e;
-      await sleep(1500*(i+1));
+      await sleep((e.status===429?6000:1500)*(i+1));
     }
   }
   throw ultimo||new Error('errore sconosciuto');
@@ -242,8 +257,8 @@ function canvasBlob(c){return new Promise(function(res){c.toBlob(function(b){res
 
 /* ================= pre-elaborazione ================= */
 var prep={sig:'',stato:'inattiva',err:'',run:0,img:null,frase:'',nota:''};
-var FALLBACK_FRASE='Frase non disponibile in questa prova.';
-function setStato(s,n){prep.stato=s; prep.nota=n||''; aggiornaPannello();}
+var FALLBACK_FRASE='Frase non disponibile.';
+function setStato(s,n){prep.stato=s; prep.nota=String(n||'').slice(0,160); aggiornaPannello();}
 function firma(){
   var f=K.foto(), k=Object.keys(f).sort().map(function(x){return x+':'+f[x].blob.size}).join(',');
   return [K.obiettivo(),k,K.nAudio(),G.model].join('|');
@@ -295,13 +310,14 @@ function riempiModelli(lista){
   if(G.model && lista.indexOf(G.model)<0 && G.model){var o=document.createElement('option');o.value=G.model;o.textContent=G.model.replace(/^models\//,'');gm.appendChild(o)}
   if(G.model) gm.value=G.model;
 }
-riempiModelli(G.model?[G.model]:[]);
+riempiModelli(G.lista.length?G.lista:(G.model?[G.model]:[]));
 gk.addEventListener('input',function(){G.key=gk.value.trim();salvaG()});
-gm.addEventListener('change',function(){G.model=gm.value;salvaG();aggiornaPannello()});
+gm.addEventListener('change',function(){G.model=gm.value;scartati={};salvaG();aggiornaPannello()});
 function punteggio(n){
+  /* il piano gratuito di norma non include i Pro: prima i Flash più recenti, poi i Lite, infine i Pro */
   var s=n.replace(/^models\//,''), m=s.match(/gemini-(\d+(?:\.\d+)?)/), v=m?parseFloat(m[1]):0;
-  var pro=/pro/.test(s)?1:0, prev=/preview|exp/.test(s)?-0.01:0;
-  return v*10+pro*3+prev;
+  var base=/pro/.test(s)?0:(/lite/.test(s)?100:300), prev=/preview|exp/.test(s)?-0.5:0;
+  return base+v*10+prev;
 }
 $('#gv').addEventListener('click',async function(){
   G.key=gk.value.trim(); salvaG();
@@ -319,8 +335,8 @@ $('#gv').addEventListener('click',async function(){
     }).map(function(m){return m.name});
     if(!ok.length){gst.textContent='Chiave valida, ma nessun modello utilizzabile trovato.';return}
     ok.sort(function(a,b){return punteggio(b)-punteggio(a)});
-    var pref=ok.filter(function(n){return /gemini-3\.1-pro/.test(n)})[0];
-    if(!G.model||ok.indexOf(G.model)<0) G.model=pref||ok[0];
+    G.lista=ok; scartati={};
+    if(!G.model||ok.indexOf(G.model)<0||/pro/.test(G.model)) G.model=ok[0];
     salvaG(); riempiModelli(ok);
     gst.textContent='Chiave valida. '+ok.length+' modelli disponibili. Scelto: '+G.model.replace(/^models\//,'');
     aggiornaPannello();
@@ -381,11 +397,12 @@ async function avvia(){
   /* la bolla del rito parte dove sta quella del menu */
   var src=$('#bolla'), rc=src.getBoundingClientRect(), ar=APP.getBoundingClientRect();
   var rb=$('#rb'); rb.innerHTML=''; var im=src.querySelector('img').cloneNode(); rb.appendChild(im);
+  var L={}; ['iri','luce','ombra','bordo'].forEach(function(n){var d=document.createElement('div'); d.className='bl '+n; rb.appendChild(d); L[n]=d;});
   var size=rc.width; rb.style.width=rb.style.height=size+'px';
   rb.style.left=(rc.left-ar.left)+'px'; rb.style.top=(rc.top-ar.top)+'px';
   $('#rrev').classList.remove('go'); $('#rimg').removeAttribute('src'); $('#rfr').textContent='';
   $('#rstop').classList.remove('on'); $('#rfine').classList.remove('on');
-  rito.style.background='#142130'; rb.style.opacity='1'; rb.style.transform='scale(.72)';
+  rito.style.background='#142130'; rb.style.opacity='1'; rb.style.transform='scale(1)';
   rito.classList.add('on');
   var wl=null; try{ if(navigator.wakeLock) wl=await navigator.wakeLock.request('screen'); }catch(e){}
   /* se la pre-elaborazione non è partita, parte adesso */
@@ -409,10 +426,22 @@ async function avvia(){
     /* sfondo: dal Blu Guado al nero in 12 s */
     var k=Math.max(0,Math.min(1,t/12)); rito.style.background='rgb('+mix(20,0,k)+','+mix(33,0,k)+','+mix(48,0,k)+')';
     /* respiro: 7 cicli da 11 s (5,5 inspira + 5,5 espira) a partire dal secondo 12 */
-    var sc=0.72, op=1;
-    if(t>=12 && t<89){ var c=(t-12)%11, ph=c<5.5?c/5.5:1-(c-5.5)/5.5; sc=0.72+0.28*ease(ph); }
-    else if(t>=89){ sc=0.72; op=Math.max(0,1-(t-89)/3); }
-    rb.style.transform='scale('+sc.toFixed(4)+')'; rb.style.opacity=op.toFixed(3);
+    var sc=1, op=1, ph=0, MAX=1.38;
+    if(t>=12 && t<89){ var c=(t-12)%11; ph=c<5.5?c/5.5:1-(c-5.5)/5.5; sc=1+(MAX-1)*ease(ph); }
+    else if(t>=89){ op=Math.max(0,1-(t-89)/3); }
+    /* micro-pulsazione sempre presente (attesa, estremi del respiro, chiusura) */
+    var mp=0.006*Math.sin(t*2.1)+0.004*Math.sin(t*3.7+1);
+    /* leggera deformazione gelatinosa */
+    var wx=0.012*Math.sin(t*0.9)+0.006*Math.sin(t*2.3), wy=-wx*0.8+0.005*Math.sin(t*1.7+0.5);
+    rb.style.transform='scale('+(sc*(1+mp)*(1+wx)).toFixed(4)+','+(sc*(1+mp)*(1+wy)).toFixed(4)+')'; rb.style.opacity=op.toFixed(3);
+    /* luci e ombre che si muovono: riflessi che scorrono, iridescenza che ruota, ombra che segue il respiro */
+    var a=t*0.35;
+    L.iri.style.transform='rotate('+(t*9).toFixed(1)+'deg)'; L.iri.style.opacity=(0.16+0.16*ph+0.04*Math.sin(t*1.3)).toFixed(3);
+    L.luce.style.transform='translate('+(9*Math.cos(a)).toFixed(1)+'%,'+(6*Math.sin(a*1.3)).toFixed(1)+'%) rotate('+(14*Math.sin(t*0.5)).toFixed(1)+'deg)';
+    L.luce.style.opacity=(0.55+0.3*ph+0.1*Math.sin(t*1.9)).toFixed(3);
+    L.ombra.style.transform='translate('+(-7*Math.cos(a*0.8+1)).toFixed(1)+'%,'+(-6*Math.sin(a)).toFixed(1)+'%)';
+    L.ombra.style.opacity=(0.5-0.25*ph+0.08*Math.sin(t*1.1)).toFixed(3);
+    L.bordo.style.opacity=(0.25+0.5*ph).toFixed(3);
     /* rivelazione: dal secondo 93, appena frase e immagine sono pronte */
     if(t>=93 && !S.riv){
       if(prep.stato==='pronta'||t>=93+45||(prep.stato==='errore'&&t>=93+8)){ rivela(prep.stato==='pronta'); }
@@ -426,7 +455,7 @@ async function rivela(ok){
   else{
     var foto=K.foto(), ks=Object.keys(foto).filter(function(k){return k[0]==='a'});
     try{ var r=await renderPOV(foto[ks[0]].blob,null); url=URL.createObjectURL(await canvasBlob(r.canvas)); }catch(e){ url=''; }
-    frase=FALLBACK_FRASE+(prep.stato==='errore'?(' ('+prep.nota+')'):'');
+    frase=FALLBACK_FRASE;
   }
   var im=$('#rimg'); im.onload=function(){ void $('#rrev').offsetWidth; $('#rrev').classList.add('go'); setTimeout(function(){ $('#rfine').classList.add('on'); },3000+4000); };
   $('#rfr').textContent=frase; im.src=url;
