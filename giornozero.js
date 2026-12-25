@@ -24,9 +24,10 @@ css.textContent=[
 '#rito .rb img{width:100%;height:100%;display:block;filter:brightness(1.3) saturate(1.1)}',
 '.bolla{position:relative}','.bolla img{transition:filter 1.1s ease}','.bolla.on img{filter:brightness(1.3) saturate(1.1) drop-shadow(0 0 14px rgba(159,193,218,.45))}',
 '.bl{position:absolute;inset:0;border-radius:50%;pointer-events:none}',
+'.blc{position:absolute;inset:3%;border-radius:50%;overflow:hidden;pointer-events:none;-webkit-mask-image:radial-gradient(circle,#000 99%,transparent 100%);mask-image:radial-gradient(circle,#000 99%,transparent 100%)}',
 '.bl.iri{mix-blend-mode:screen;background:conic-gradient(from 0deg,rgba(159,193,218,.0),rgba(159,193,218,.55) 18%,rgba(214,200,236,.35) 36%,rgba(121,225,251,.0) 55%,rgba(255,226,206,.35) 75%,rgba(159,193,218,.0));-webkit-mask:radial-gradient(circle,transparent 52%,#000 80%,transparent 98%);mask:radial-gradient(circle,transparent 52%,#000 80%,transparent 98%)}',
 '.bl.luce{mix-blend-mode:screen;background:radial-gradient(ellipse 14% 9% at 30% 24%,rgba(255,255,255,.95),rgba(255,255,255,0) 100%),radial-gradient(ellipse 26% 5% at 68% 82%,rgba(234,244,252,.7),rgba(234,244,252,0) 100%)}',
-'.bl.ombra{background:radial-gradient(circle at 62% 70%,rgba(8,16,28,.55) 0%,rgba(8,16,28,0) 55%);clip-path:circle(49%)}',
+'.bl.ombra{background:radial-gradient(circle at 62% 70%,rgba(8,16,28,.55) 0%,rgba(8,16,28,0) 55%)}',
 '.bl.bordo{box-shadow:inset 0 0 14px 2px rgba(234,244,252,.55),0 0 22px 4px rgba(159,193,218,.35)}',
 '#rito .rev{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}',
 '#rito .rev img{width:100%;max-width:430px;display:block;opacity:0;filter:brightness(0) contrast(1.25);transition:opacity 3s cubic-bezier(.3,.1,.2,1),filter 3s cubic-bezier(.3,.1,.2,1)}',
@@ -80,7 +81,7 @@ async function genera(parts,tent){
       return estraiJSON(j);
     }catch(e){
       ultimo=e;
-      if(e.status===429 && /limit:\s*0\b|per day|PerDay/i.test(e.message||'')){
+      if((e.status===429 && /limit:\s*0\b|per day|PerDay/i.test(e.message||'')) || e.status===404 || /no longer available|not found|not supported|deprecated/i.test(e.message||'')){
         /* quota gratuita nulla o esaurita per questo modello: passa al successivo */
         scartati[usato]=1;
         var alt=G.lista.filter(function(n){return !scartati[n]})[0];
@@ -317,7 +318,7 @@ gm.addEventListener('change',function(){G.model=gm.value;scartati={};salvaG();ag
 function punteggio(n){
   /* il piano gratuito di norma non include i Pro: prima i Flash più recenti, poi i Lite, infine i Pro */
   var s=n.replace(/^models\//,''), m=s.match(/gemini-(\d+(?:\.\d+)?)/), v=m?parseFloat(m[1]):0;
-  var base=/pro/.test(s)?0:(/lite/.test(s)?100:300), prev=/preview|exp/.test(s)?-0.5:0;
+  var base=/pro/.test(s)?0:(/lite/.test(s)?100:(/flash/.test(s)?300:200)), prev=/preview|exp/.test(s)?-0.5:0;
   return base+v*10+prev;
 }
 $('#gv').addEventListener('click',async function(){
@@ -336,10 +337,19 @@ $('#gv').addEventListener('click',async function(){
     }).map(function(m){return m.name});
     if(!ok.length){gst.textContent='Chiave valida, ma nessun modello utilizzabile trovato.';return}
     ok.sort(function(a,b){return punteggio(b)-punteggio(a)});
-    G.lista=ok; scartati={};
-    if(!G.model||ok.indexOf(G.model)<0||/pro/.test(G.model)) G.model=ok[0];
-    salvaG(); riempiModelli(ok);
-    gst.textContent='Chiave valida. '+ok.length+' modelli disponibili. Scelto: '+G.model.replace(/^models\//,'');
+    G.lista=ok; scartati={}; G.model=ok[0]; salvaG(); riempiModelli(ok);
+    /* prova reale: il primo modello della lista che risponde davvero diventa quello in uso */
+    var scelto='';
+    for(var q=0;q<Math.min(ok.length,8);q++){
+      gst.textContent='Chiave valida. Provo il modello '+ok[q].replace(/^models\//,'')+'…';
+      try{
+        await gfetch('models/'+ok[q].replace(/^models\//,'')+':generateContent',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({contents:[{role:'user',parts:[{text:'Rispondi solo: ok'}]}],generationConfig:{maxOutputTokens:64}})},25000);
+        scelto=ok[q]; break;
+      }catch(e){ scartati[ok[q]]=1; }
+    }
+    if(scelto){ G.model=scelto; salvaG(); riempiModelli(ok); }
+    gst.textContent='Chiave valida. '+ok.length+' modelli trovati. '+(scelto?('In uso: '+scelto.replace(/^models\//,'')+' (provato).'):'Nessuno dei primi 8 ha risposto: scegline uno a mano dal menu.');
     aggiornaPannello();
     if(K.pronto()) aggiorna(true);
   }catch(e){ gst.textContent='Errore: '+(e.message||e)+(e.status?(' (HTTP '+e.status+')'):''); }
@@ -383,9 +393,14 @@ async function cercaAudio(ctx,nome){
   return null;
 }
 
+function mkLayers(parent){
+  var L={}, c=document.createElement('div'); c.className='blc'; parent.appendChild(c);
+  ['iri','luce','ombra'].forEach(function(n){var d=document.createElement('div'); d.className='bl '+n; d.style.opacity='0'; c.appendChild(d); L[n]=d;});
+  var b=document.createElement('div'); b.className='bl bordo'; b.style.opacity='0'; parent.appendChild(b); L.bordo=b;
+  return L;
+}
 /* ================= bolla del menu: accesa = luci e ombre vive ================= */
-var BM=$('#bolla'), LM={}, kM=0;
-['iri','luce','ombra','bordo'].forEach(function(n){var d=document.createElement('div'); d.className='bl '+n; d.style.opacity='0'; BM.appendChild(d); LM[n]=d;});
+var BM=$('#bolla'), kM=0, LM=mkLayers(BM);
 (function menuLoop(){
   requestAnimationFrame(menuLoop);
   var on=BM.classList.contains('on'); kM+=((on?1:0)-kM)*0.04; if(kM<0.002&&!on){ if(LM.iri.style.opacity!=='0') ['iri','luce','ombra','bordo'].forEach(function(n){LM[n].style.opacity='0'}); BM.style.transform=''; return; }
@@ -413,7 +428,7 @@ async function avvia(){
   /* la bolla del rito parte dove sta quella del menu */
   var src=$('#bolla'), rc=src.getBoundingClientRect(), ar=APP.getBoundingClientRect();
   var rb=$('#rb'); rb.innerHTML=''; var im=src.querySelector('img').cloneNode(); rb.appendChild(im);
-  var L={}; ['iri','luce','ombra','bordo'].forEach(function(n){var d=document.createElement('div'); d.className='bl '+n; rb.appendChild(d); L[n]=d;});
+  var L=mkLayers(rb);
   var size=rc.width; rb.style.width=rb.style.height=size+'px';
   rb.style.left=(rc.left-ar.left)+'px'; rb.style.top=(rc.top-ar.top)+'px';
   $('#rrev').classList.remove('go'); $('#rimg').removeAttribute('src'); $('#rfr').textContent='';
