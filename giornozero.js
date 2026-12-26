@@ -261,7 +261,7 @@ async function renderPOV(blob,loc){
   var vg=g.createRadialGradient(0,0,OH*0.35,0,0,OH*1.05);
   vg.addColorStop(0,'rgba(10,14,20,0)'); vg.addColorStop(1,'rgba(10,14,20,0.58)');
   g.fillStyle=vg; g.fillRect(-W,-OH,2*W,2*OH); g.restore();
-  return {canvas:out,esito:m.info.tipo,caldo:+caldo.toFixed(2)};
+  return {canvas:out,esito:m.info.tipo,caldo:+caldo.toFixed(2),obj:{W:W,H:OH,cx:cx,cy:ocy,bw:m.info.bw,bh:m.info.bh,mask:mk}};
 }
 function canvasBlob(c){return new Promise(function(res){c.toBlob(function(b){res(b)},'image/jpeg',0.92)})}
 
@@ -274,7 +274,7 @@ function firma(){
   return [K.obiettivo(),k,K.nAudio(),G.model].join('|');
 }
 function aggiorna(tutto){
-  if(!tutto){ prep.run++; prep.sig=''; prep.stato='inattiva'; prep.img=null; prep.frase=''; aggiornaPannello(); return; }
+  if(!tutto){ prep.run++; prep.sig=''; prep.stato='inattiva'; prep.img=null; prep.frase=''; prep.obj=null; aggiornaPannello(); return; }
   if(!G.key||!G.model){ setStato('senza chiave','Inserisci chiave e modello nel pannello (10 secondi sulla home).'); return; }
   var s=firma(); if(s===prep.sig && prep.stato!=='errore') return;
   prep.sig=s; var id=++prep.run; setStato('in corso','');
@@ -292,7 +292,7 @@ async function eseguiPrep(id){
     if(loc.ok){ envBlob=foto[loc.ok.slot].blob; l=loc.ok.r; } else nota=loc.err?('localizzazione fallita: '+loc.err.message):'oggetto non trovato';
     var r=await renderPOV(envBlob,l);
     if(id!==prep.run) return;
-    prep.img=await canvasBlob(r.canvas); prep.frase=fr.frase;
+    prep.img=await canvasBlob(r.canvas); prep.frase=fr.frase; prep.obj=r.obj||null;
     setStato('pronta','immagine: '+r.esito+(nota?(' ('+nota+')'):'')+(fr.audio_saltati?(' · audio saltati per limite: '+fr.audio_saltati):'')+' · '+Math.round((Date.now()-t0)/1000)+' s');
   }catch(e){
     if(id!==prep.run) return;
@@ -425,19 +425,51 @@ var BM=$('#bolla'), LM=mkLayers(BM);
   riflessi(LM,0.5+0.5*Math.sin(t*1.6));
 })();
 
-/* ================= il rito (3.1 – 3.2) ================= */
+/* ================= il rito completo (3.1 – 3.7) ================= */
+var css2=document.createElement('style');
+css2.textContent=[
+'#rito img.bb{filter:brightness(.55)}',
+'#rito{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}',
+'#rito img{-webkit-user-drag:none;user-select:none;pointer-events:none}',
+'#rito .rev{opacity:0}',
+'#rito .rev img{width:100%;max-width:430px;display:block;opacity:1;filter:none;transition:none}',
+'#rito .rev p{opacity:1;transition:none;font-family:Lexend,Poppins,sans-serif}',
+'#rito .rsig{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 34px;text-align:center;font-family:Lexend,Poppins,sans-serif;font-size:22px;line-height:1.5;font-weight:300;color:rgba(227,233,239,.88);opacity:0;pointer-events:none}',
+'#rito .rctl{background:none;border:0;color:#E3E9EF;font:inherit;cursor:pointer;text-align:center}',
+'#rito .rctl svg{display:block;width:56px;height:56px;fill:none;stroke:rgba(227,233,239,.85);stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}',
+'#rito .rctl:active svg{stroke:#fff}',
+'#rito .rstopb{position:absolute;left:50%;bottom:calc(var(--safe-b,0px) + 56px);transform:translateX(-50%);opacity:0;visibility:hidden;transition:opacity .7s ease,visibility 0s .7s;z-index:3}',
+'#rito .rstopb.on{opacity:1;visibility:visible;transition:opacity .35s ease}',
+'#rito .rpop{position:absolute;inset:0;z-index:4;background:#142130;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 36px;opacity:0;visibility:hidden;transition:opacity .4s ease,visibility 0s .4s}',
+'#rito .rpop.on{opacity:1;visibility:visible;transition:opacity .4s ease}',
+'#rito .rpt{font-size:18px;line-height:1.5;text-align:center;font-weight:300;color:#E3E9EF}',
+'#rito .rpb{display:flex;gap:46px;margin-top:38px}',
+'#rito .rpb span{display:block;margin-top:8px;font-size:13px;color:#5b6b7d}'
+].join('\n');
+document.head.appendChild(css2);
+
 var rito=document.createElement('div'); rito.id='rito';
-rito.innerHTML='<div class="rb" id="rb"></div><div class="rev" id="rrev"><img id="rimg" alt=""><p id="rfr"></p></div>'+
- '<button class="rbtn" id="rstop">Interrompi</button><button class="rbtn" id="rfine">Fine prova</button>';
+rito.innerHTML='<div class="rb" id="rb"></div><div class="rev" id="rrev"><img id="rimg" alt="" draggable="false"><p id="rfr"></p></div><div class="rsig" id="rsig"></div>'+
+ '<button class="rctl rstopb" id="rstopb" aria-label="Stop"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="22.5"/><rect x="17" y="17" width="14" height="14" rx="1.5"/></svg></button>'+
+ '<div class="rpop" id="rpop"><div class="rpt">Sei sicuro di voler ricominciare tutta la procedura dall\'inizio?</div><div class="rpb">'+
+ '<button class="rctl" id="rconf" aria-label="Conferma"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="22.5"/><path d="M15 25l6 6 12-14"/></svg><span>Conferma</span></button>'+
+ '<button class="rctl" id="rann" aria-label="Annulla"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="22.5"/><path d="M17 17l14 14M31 17L17 31"/></svg><span>Annulla</span></button></div></div>';
 APP.appendChild(rito);
 var attivo=false, S=null, rlog=[];
-function LOG(m){ rlog.push(m); if(rlog.length>8) rlog.shift(); aggiornaPannello(); }
+function LOG(m){ rlog.push(m); if(rlog.length>10) rlog.shift(); aggiornaPannello(); }
 function mix(a,b,t){return Math.round(a+(b-a)*t)}
 function ease(p){var s=p*p*(3-2*p);return 0.5*p+0.5*s}
+function cl01(x){return Math.max(0,Math.min(1,x))}
+var SIGILLO_TXT=['È fatta. Sei già qui.','Il traguardo è già dietro di te.','Il passaggio è completato. Sei già la persona che hai scelto.','Il ciclo è chiuso. Lo hai già ottenuto.','Il sigillo è impresso. La tua nuova realtà è in atto.','L\'opera è conclusa. Vivi nel risultato.'];
+var NOMI_AUDIO=['accoglienza','clip01','clip02','clip07','clip08','clip13','clip14','file2','file3a','file3b','file4'];
+
+/* vibrazione fissa e continua: un solo schema lungo (Chrome limita ogni impulso a ~10 s e lo schema a 99 voci) */
+function vibraStart(){ try{ if(navigator.vibrate){ var p=[]; for(var i=0;i<49;i++){p.push(9800,25)} navigator.vibrate(p); } }catch(e){} }
+function vibraStop(){ try{ if(navigator.vibrate) navigator.vibrate(0); }catch(e){} }
+function suona(buf,when,gain){ var s=S.ctx.createBufferSource(); s.buffer=buf; var g=S.ctx.createGain(); g.gain.value=gain||0.9; s.connect(g); g.connect(S.ctx.destination); s.start(when); S.srcs.push(s); return s; }
 
 async function avvia(){
   if(attivo) return; attivo=true;
-  try{ var de=document.documentElement; if(de.requestFullscreen && !document.fullscreenElement){ await Promise.race([de.requestFullscreen({navigationUI:'hide'}).then(function(){return sleep(350)}),sleep(900)]); } }catch(e){}
   var AC=window.AudioContext||window.webkitAudioContext, ctx=new AC(); try{ctx.resume()}catch(e){}
   /* la bolla del rito parte dove sta quella del menu */
   var src=$('#bolla'), rc=src.getBoundingClientRect(), ar=APP.getBoundingClientRect();
@@ -445,75 +477,265 @@ async function avvia(){
   var L=mkLayers(rb,true);
   var size=rc.width; rb.style.width=rb.style.height=size+'px';
   rb.style.left=(rc.left-ar.left)+'px'; rb.style.top=(rc.top-ar.top)+'px';
-  $('#rrev').classList.remove('go'); $('#rimg').removeAttribute('src'); $('#rfr').textContent='';
-  $('#rstop').classList.remove('on'); $('#rfine').classList.remove('on');
+  var rrev=$('#rrev'); rrev.style.opacity='0'; $('#rimg').removeAttribute('src'); $('#rfr').textContent='';
+  $('#rsig').style.opacity='0'; $('#rstopb').classList.remove('on'); $('#rpop').classList.remove('on');
   rito.style.background='#142130'; rb.style.opacity='1'; rb.style.transform='scale(1)';
   rito.classList.add('on');
   var wl=null; try{ if(navigator.wakeLock) wl=await navigator.wakeLock.request('screen'); }catch(e){}
-  /* se la pre-elaborazione non è partita, parte adesso */
   if(!prep.stato||prep.stato==='inattiva'||prep.stato==='errore'||prep.stato==='senza chiave'){ prep.sig=''; aggiorna(true); }
-  /* audio: file veri se ci sono, altrimenti segnaposto */
-  var nomi=['accoglienza','clip01','clip02','clip07','clip08','clip13','clip14'], bufs={}, veri=[];
-  await Promise.all(nomi.map(function(n){
+  /* audio: file veri se ci sono, altrimenti segnaposto musicali */
+  var bufs={}, veri=[];
+  await Promise.all(NOMI_AUDIO.map(function(n){
     return Promise.race([cercaAudio(ctx,n),sleep(3500).then(function(){return null})]).then(function(b){ if(b){bufs[n]=b;veri.push(n)} else bufs[n]=segnaposto(ctx,n); });
   }));
-  var prog=[['accoglienza',2],['clip01',12],['clip02',17.5],['clip07',45],['clip08',50.5],['clip13',78],['clip14',83.5]];
-  var T0=ctx.currentTime+0.4, srcs=[];
-  prog.forEach(function(p){ var s=ctx.createBufferSource(); s.buffer=bufs[p[0]]; var gn=ctx.createGain(); gn.gain.value=0.9; s.connect(gn); gn.connect(ctx.destination); s.start(T0+p[1]); srcs.push(s); });
-  rlog=[]; LOG('rito avviato, audio veri: '+(veri.length||'nessuno')+', preparazione '+prep.stato);
-  S={ctx:ctx,T0:T0,srcs:srcs,wl:wl,raf:0,riv:false,pronto:false,veri:veri};
-  var stopT=0;
-  rito.onclick=function(){ if(!S) return; var b=$('#rstop'); if(S.riv && !b.classList.contains('on') ) {} b.classList.add('on'); clearTimeout(stopT); stopT=setTimeout(function(){b.classList.remove('on')},3000); };
-  $('#rstop').onclick=function(e){e.stopPropagation(); fine();};
-  $('#rfine').onclick=function(e){e.stopPropagation(); fine();};
-  (function ciclo(){
-    if(!S) return; S.raf=requestAnimationFrame(ciclo);
-    var t=ctx.currentTime-T0;
-    /* sfondo: dal Blu Guado al nero in 12 s */
-    var k=Math.max(0,Math.min(1,t/12)); var bgc='rgb('+mix(20,0,k)+','+mix(33,0,k)+','+mix(48,0,k)+')'; rito.style.background=bgc;
-    if(bgc!==S.lastbg){ S.lastbg=bgc; var tc=document.querySelector('meta[name=theme-color]'); if(tc) tc.setAttribute('content','#'+[mix(20,0,k),mix(33,0,k),mix(48,0,k)].map(function(x){return ('0'+x.toString(16)).slice(-2)}).join('')); document.documentElement.style.background=bgc; document.body.style.background=bgc; }
-    /* respiro: 7 cicli da 11 s (5,5 inspira + 5,5 espira) a partire dal secondo 12 */
-    var sc=1, op=1, ph=0, MAX=1.38;
-    if(t>=12 && t<89){ var c=(t-12)%11; ph=c<5.5?c/5.5:1-(c-5.5)/5.5; sc=1+(MAX-1)*ease(ph); }
-    else if(t>=89){ op=Math.max(0,1-(t-89)/3); }
-    /* micro-pulsazione sempre presente (attesa, estremi del respiro, chiusura) */
-    var mp=0.006*Math.sin(t*2.1)+0.004*Math.sin(t*3.7+1);
-    /* leggera deformazione gelatinosa */
-    var wx=0.012*Math.sin(t*0.9)+0.006*Math.sin(t*2.3), wy=-wx*0.8+0.005*Math.sin(t*1.7+0.5);
-    rb.style.transform='scale('+(sc*(1+mp)).toFixed(4)+')'; rb.style.opacity=op.toFixed(3);
-    riflessi(L,ease(ph));
-    /* rivelazione: dal secondo 93, appena frase e immagine sono pronte */
-    if(t>=93 && !S.riv){
-      if(prep.stato==='pronta'||t>=93+45||(prep.stato==='errore'&&t>=93+8)){ rivela(prep.stato==='pronta'); }
-    }
-  })();
+  var tempi={}; try{ var rt=await Promise.race([fetch('audio/tempi.json?v='+Date.now(),{cache:'no-store'}),sleep(1500).then(function(){return null})]); if(rt&&rt.ok) tempi=await rt.json(); }catch(e){}
+  var T0=ctx.currentTime+0.4;
+  S={ctx:ctx,T0:T0,srcs:[],wl:wl,raf:0,bufs:bufs,riv:false,tR:null,f2end:null,tTouch:null,finger:false,touchId:null,preId:null,
+     armed:false,sealed:false,popup:false,obj:null,armDaFine:(+tempi.file4_ultima_frase_da_fine)||7,lastbg:'',L:L,rb:rb};
+  [['accoglienza',2],['clip01',12],['clip02',17.5],['clip07',45],['clip08',50.5],['clip13',78],['clip14',83.5]].forEach(function(p){ suona(bufs[p[0]],T0+p[1]); });
+  rlog=[]; LOG('rito avviato, audio veri: '+(veri.length?veri.join(','):'nessuno')+', preparazione '+prep.stato+', vibrazione '+(navigator.vibrate?'sì':'no'));
+  try{ history.pushState({n:9},''); }catch(e){}
+  ciclo();
 }
+
+function ciclo(){
+  if(!S) return; var s=S; s.raf=requestAnimationFrame(ciclo);
+  var ctx=s.ctx, T=ctx.currentTime, t=T-s.T0, rb=s.rb;
+  /* sfondo: dal Blu Guado al nero in 12 s; barre di sistema e pagina seguono */
+  var k=cl01(t/12), bgc='rgb('+mix(20,0,k)+','+mix(33,0,k)+','+mix(48,0,k)+')'; rito.style.background=bgc;
+  if(bgc!==s.lastbg){ s.lastbg=bgc; var tc=document.querySelector('meta[name=theme-color]'); if(tc) tc.setAttribute('content','#'+[mix(20,0,k),mix(33,0,k),mix(48,0,k)].map(function(x){return ('0'+x.toString(16)).slice(-2)}).join('')); document.documentElement.style.background=bgc; document.body.style.background=bgc; }
+  /* bolla: 7 cicli da 11 s dal secondo 12; dissolvenza 89–92 */
+  var sc=1, op=1, ph=0, MAX=1.38;
+  if(t>=12 && t<89){ var c=(t-12)%11; ph=c<5.5?c/5.5:1-(c-5.5)/5.5; sc=1+(MAX-1)*ease(ph); }
+  else if(t>=89){ op=Math.max(0,1-(t-89)/3); }
+  var mp=0.006*Math.sin(t*2.1)+0.004*Math.sin(t*3.7+1);
+  rb.style.transform='scale('+(sc*(1+mp)).toFixed(4)+')'; rb.style.opacity=op.toFixed(3);
+  riflessi(s.L,ease(ph));
+  /* rivelazione: dal secondo 93, appena immagine e frase sono pronte */
+  if(t>=93 && !s.riv){
+    if(prep.stato==='pronta'||t>=93+45||(prep.stato==='errore'&&t>=93+8)){ rivela(prep.stato==='pronta'); }
+  }
+  /* opacità di foto e frase: emersione 3 s, poi discesa a 40% durante File 3a, poi a 0 in 5 s da File 3b */
+  var rrev=$('#rrev');
+  if(s.tR!=null && !s.sealed){
+    var p=cl01((T-s.tR)/3), o=p;
+    $('#rimg').style.filter=p<1?('brightness('+(0.1+0.9*p*p).toFixed(3)+') contrast('+(1.25-0.25*p).toFixed(3)+')'):'none';
+    if(s.t3a!=null) o*=1-0.6*cl01((T-(s.t3a+1))/Math.max(1,s.d3a-2));
+    if(s.t3b!=null) o*=1-cl01((T-(s.t3b+1))/5);
+    rrev.style.opacity=o.toFixed(3);
+  }
+  /* dito già appoggiato durante File 2: parte quando File 2 finisce */
+  if(s.preId!=null && s.f2end!=null && T>=s.f2end && s.tTouch==null && !s.popup && s.preDown) inizioTocco(s.preId,T);
+  /* Sigillo: armato dall'inizio dell'ultima frase; se il dito era già staccato, scatta a fine File 4 */
+  if(s.tTouch!=null && !s.sealed){
+    if(!s.armed && T>=s.armT){ s.armed=true; LOG('sigillo armato a '+(T-s.T0).toFixed(1)+' s'); }
+    if(s.armed && !s.finger && T>=s.endT) sigilla();
+  }
+  if(s.sealed){
+    rrev.style.opacity='0';
+    var q=T-s.tSig, rs=$('#rsig'), ro=0;
+    if(q>=0) ro=q<3?q/3:(q<8?1:cl01(1-(q-8)/2));
+    rs.style.opacity=ro.toFixed(3);
+    if(q>=10 && !s.fin){ s.fin=true; finisciSigillo(); }
+  }
+}
+
 async function rivela(ok){
-  S.riv=true; LOG('rivelazione avviata a t='+(S.ctx.currentTime-S.T0).toFixed(1)+' s, esito '+(ok?'ok':'ripiego'));
-  var url, frase;
-  if(ok){ url=URL.createObjectURL(prep.img); frase=prep.frase; }
+  S.riv=true; LOG('rivelazione a t='+(S.ctx.currentTime-S.T0).toFixed(1)+' s, esito '+(ok?'ok':'ripiego'));
+  var url='', frase, obj=null, s=S;
+  if(ok){ url=URL.createObjectURL(prep.img); frase=prep.frase; obj=prep.obj||null; }
   else{
     var foto=K.foto(), ks=Object.keys(foto).filter(function(k){return k[0]==='a'});
     try{ var r=await renderPOV(foto[ks[0]].blob,null); url=URL.createObjectURL(await canvasBlob(r.canvas)); }catch(e){ url=''; }
     frase=FALLBACK_FRASE;
   }
   var im=$('#rimg'), fatto=false;
-  function vai(m){ if(fatto) return; fatto=true; LOG('immagine: '+m); void $('#rrev').offsetWidth; $('#rrev').classList.add('go'); setTimeout(function(){ $('#rfine').classList.add('on'); },7000); }
-  im.onload=function(){vai('caricata '+im.naturalWidth+'x'+im.naturalHeight)}; im.onerror=function(){vai('NON caricata')};
-  setTimeout(function(){vai('timeout')},2500);
+  function pronta(m){ if(fatto||S!==s) return; fatto=true; LOG('immagine: '+m);
+    s.obj=obj; s.tR=s.ctx.currentTime;
+    /* File 2 parte 4 s dopo l'emersione; poi la guida attende il tocco (evento) */
+    var b=s.bufs.file2; suona(b,s.tR+4); s.f2end=s.tR+4+b.duration; }
+  im.onload=function(){pronta('caricata '+im.naturalWidth+'x'+im.naturalHeight)}; im.onerror=function(){pronta('NON caricata')};
+  setTimeout(function(){pronta('timeout')},2500);
   $('#rfr').textContent=frase; im.src=url;
 }
-function fine(){
+
+/* il dito è sull'oggetto-ancora? (maschera di Gemini ingrandita del 30%; se non c'è, vale tutta l'immagine) */
+function hit(x,y){
+  var r=$('#rimg').getBoundingClientRect(); if(x<r.left||x>r.right||y<r.top||y>r.bottom) return false;
+  var o=S&&S.obj; if(!o) return true;
+  var u=(x-r.left)/r.width*o.W, v=(y-r.top)/r.height*o.H;
+  var dx=(u-o.cx)/(o.bw*0.65), dy=(v-o.cy)/(o.bh*0.65); if(dx*dx+dy*dy<=1) return true;
+  try{ var d=o.mask.getContext('2d').getImageData(Math.round(u),Math.round(v),1,1).data; return d[3]>40; }catch(e){ return false; }
+}
+function mostraStop(){ var b=$('#rstopb'); b.classList.add('on'); clearTimeout(S.stT); S.stT=setTimeout(function(){ b.classList.remove('on'); },3000); }
+function giu(x,y,id){
+  if(!S||S.popup||S.sealed) return;
+  var T=S.ctx.currentTime;
+  if(S.tR!=null && T>=S.tR+4 && S.tTouch==null && hit(x,y)){
+    if(S.f2end!=null && T>=S.f2end){ inizioTocco(id,T); }
+    else { S.preId=id; S.preDown=true; }          /* appoggiato durante File 2: parte alla sua fine */
+    return;
+  }
+  if(S.tTouch!=null && id===S.touchId) return;
+  mostraStop();
+}
+function su(id){
   if(!S) return;
-  cancelAnimationFrame(S.raf);
+  if(S.preId===id){ S.preDown=false; S.preId=null; }
+  if(S.touchId===id && S.finger){ S.finger=false; if(S.armed && !S.sealed) sigilla(); }
+}
+function inizioTocco(id,T){
+  var b=S.bufs; S.preId=null; S.preDown=false;
+  S.tTouch=T; S.touchId=id; S.finger=true; vibraStart();
+  S.t3a=T+3; S.d3a=b.file3a.duration; suona(b.file3a,S.t3a);              /* voce al 4° secondo (1 s di lead-in) */
+  S.t3b=S.t3a+S.d3a+2; S.d3b=b.file3b.duration; suona(b.file3b,S.t3b);   /* 4 s tra le voci = 1 + 2 + 1 */
+  S.t4=S.t3b+S.d3b; S.d4=b.file4.duration; suona(b.file4,S.t4);
+  S.endT=S.t4+S.d4; S.armT=Math.max(S.t4,S.endT-S.armDaFine);
+  LOG('tocco a t='+(T-S.T0).toFixed(1)+' s: vibrazione, 3a/3b/4 programmati, sigillo armato a +'+(S.armT-T).toFixed(0)+' s');
+}
+function scegliFormula(){
+  var ult=-1; try{ var u=localStorage.getItem('kairos_sigillo_ultima'); if(u!==null) ult=+u; }catch(e){}
+  var idx;
+  if(ult<0) idx=0;                                   /* formula nativa del primo ciclo: la (1) */
+  else { do{ idx=Math.floor(Math.random()*6); }while(idx===ult); }
+  try{ localStorage.setItem('kairos_sigillo_ultima',String(idx)); }catch(e){}
+  return idx;
+}
+function sigilla(){
+  if(!S||S.sealed) return; S.sealed=true; vibraStop();
+  var T=S.ctx.currentTime;
+  S.srcs.forEach(function(s){ try{s.stop()}catch(e){} }); S.srcs=[];
+  S.formula=scegliFormula(); $('#rsig').textContent=SIGILLO_TXT[S.formula];
+  S.tSig=T+1.25;                                      /* vuoto digitale 1,25 s, poi dissolvenza in ingresso 3 s */
+  LOG('sigillo: formula '+(S.formula+1));
+}
+function finisciSigillo(){
+  CICLO.sigillato=true; CICLO.frase=prep.frase||''; CICLO.fidati=false; CICLO.sveglia=false; CICLO.ts=Date.now(); salvaCiclo();
+  K.home(); applicaCiclo(); fine();
+}
+
+/* Stop: pausa vera (il clock audio si congela: respiro, voci e dissolvenze si fermano insieme) */
+function apriPopup(){ if(!S||S.popup||S.sealed) return; S.popup=true; $('#rpop').classList.add('on'); $('#rstopb').classList.remove('on'); vibraStop(); try{S.ctx.suspend()}catch(e){} }
+function chiudiPopup(){ if(!S||!S.popup) return; S.popup=false; $('#rpop').classList.remove('on'); try{S.ctx.resume()}catch(e){} if(S.finger && S.tTouch!=null && !S.sealed) vibraStart(); }
+$('#rstopb').addEventListener('click',function(e){ e.stopPropagation(); apriPopup(); });
+$('#rann').addEventListener('click',function(e){ e.stopPropagation(); chiudiPopup(); });
+$('#rconf').addEventListener('click',function(e){ e.stopPropagation(); if(S){ LOG('stop confermato'); fine(); } });
+
+/* tocchi: eventi touch dedicati (niente menu di Android), mouse solo per le prove al computer */
+var ultimoTouch=0;
+rito.addEventListener('touchstart',function(e){ if(!S) return; ultimoTouch=Date.now(); if(e.target.closest('.rctl')) return; e.preventDefault(); for(var i=0;i<e.changedTouches.length;i++){ var t=e.changedTouches[i]; giu(t.clientX,t.clientY,t.identifier); } },{passive:false});
+function fineTouch(e){ if(!S) return; ultimoTouch=Date.now(); if(e.target.closest('.rctl')) return; e.preventDefault(); for(var i=0;i<e.changedTouches.length;i++) su(e.changedTouches[i].identifier); }
+rito.addEventListener('touchend',fineTouch,{passive:false});
+rito.addEventListener('touchcancel',fineTouch,{passive:false});
+rito.addEventListener('mousedown',function(e){ if(!S||Date.now()-ultimoTouch<800||e.target.closest('.rctl')) return; giu(e.clientX,e.clientY,'m'); });
+rito.addEventListener('mouseup',function(e){ if(!S||Date.now()-ultimoTouch<800) return; su('m'); });
+rito.addEventListener('contextmenu',function(e){ e.preventDefault(); });
+rito.addEventListener('selectstart',function(e){ e.preventDefault(); });
+rito.addEventListener('dragstart',function(e){ e.preventDefault(); });
+
+function fine(){
+  if(!S) return; LOG('fine a t='+(S.ctx.currentTime-S.T0).toFixed(1)+' s');
+  cancelAnimationFrame(S.raf); vibraStop();
   S.srcs.forEach(function(s){try{s.stop()}catch(e){}});
   try{S.ctx.close()}catch(e){}
   try{S.wl&&S.wl.release()}catch(e){}
+  clearTimeout(S.stT);
   S=null; attivo=false;
-  try{ if(document.fullscreenElement) document.exitFullscreen().catch(function(){}); }catch(e){}
   var tc=document.querySelector('meta[name=theme-color]'); if(tc) tc.setAttribute('content','#142130'); document.documentElement.style.background=''; document.body.style.background='';
-  rito.classList.remove('on'); $('#rrev').classList.remove('go'); $('#rstop').classList.remove('on'); $('#rfine').classList.remove('on');
+  rito.classList.remove('on'); $('#rstopb').classList.remove('on'); $('#rpop').classList.remove('on');
 }
 
-window.GZ={dbg:function(){return JSON.stringify({S:!!S,t:S&&+(S.ctx.currentTime-S.T0).toFixed(1),riv:S&&S.riv,st:prep.stato,cs:S&&S.ctx.state,log:rlog})},aggiorna:aggiorna,avvia:avvia,pannello:pannello,chiave:function(){return !!G.key}};
+/* ================= dopo il Sigillo: ciclo di 14 giorni ================= */
+var CICLO={sigillato:false,frase:'',fidati:false,sveglia:false};
+try{ var cj=JSON.parse(localStorage.getItem('kairos_ciclo')||'null'); if(cj) for(var kk in cj) CICLO[kk]=cj[kk]; }catch(e){}
+function salvaCiclo(){ try{localStorage.setItem('kairos_ciclo',JSON.stringify(CICLO))}catch(e){} }
+var FIDATI=["Per i prossimi 14 giorni sarò con te.", "Se il mondo esterno fa rumore e hai bisogno di me, mi trovi sulla schermata di Home. Dimmi come ti senti e io ti aiuterò a superare quel momento.", "Vivi la tua nuova realtà sulla schermata di blocco. Non devi fare niente, non devi cercarla. Lei è lì e ti porterà silenziosamente nella tua nuova realtà.", "Mentre ti addormenti e mentre ti svegli, ascolta le tracce audio che ho preparato per te. La sera ti proteggeranno dallo stress della giornata. Al mattino ti coccoleranno verso il risveglio.", "Lasciati andare a questa esperienza in totale, leggerezza e serenità. Buon viaggio e...... Fidati di me."];
+var css3=document.createElement('style');
+css3.textContent=[
+'.menu .voce+.voce{margin-top:-1px}',
+'.voce.lucc{position:relative;overflow:hidden}',
+'.voce.lucc::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(45deg,rgba(255,255,255,0) 40%,rgba(230,240,248,.2) 50%,rgba(255,255,255,0) 60%);background-size:300% 100%;background-position:150% 0;animation:lucc 8.5s linear infinite}',
+'@keyframes lucc{0%{background-position:150% 0}20%{background-position:-50% 0}100%{background-position:-50% 0}}',
+'#rz{position:relative;display:flex;align-items:center;justify-content:center}',
+'#rz .fm{padding:0 30px;max-width:380px;text-align:center;font-family:Lexend,Poppins,sans-serif;font-size:20px;line-height:1.55;font-weight:300;color:rgba(227,233,239,.9);pointer-events:none}',
+'.sig #mio .centro{display:none}',
+'.sig #mio .voce[data-go=obiettivo],.sig #mio .voce[data-go=galleria]{opacity:.62}',
+'.testo{margin:26px 32px 0;overflow:auto}',
+'.testo p{font-size:16px;line-height:1.6;color:rgba(227,233,239,.88);margin-bottom:22px}',
+'#sveglia .fasce{flex:1;display:flex;flex-direction:column;margin-bottom:calc(var(--safe-b) + 14px)}',
+'#sveglia .fascia{flex:1;border-top:1px solid var(--linea);padding:10px 26px 0;display:flex;flex-direction:column;min-height:0}',
+'#sveglia .mt{display:flex;align-items:center;justify-content:space-between;font-size:14px;color:rgba(227,233,239,.7);letter-spacing:.4px;margin-bottom:6px}',
+'#sveglia .svs{display:flex;align-items:center;justify-content:space-between;padding:6px 0;flex:1}',
+'#sveglia .svs .o{font-size:26px;font-weight:300;letter-spacing:1px;color:var(--bianco)}',
+'#sveglia .svs .g{display:flex;gap:9px;font-size:12px;color:rgba(227,233,239,.28);margin-top:2px}',
+'#sveglia .svs .g b{font-weight:300;color:var(--bianco)}',
+'#sveglia .svs.off .o,#sveglia .svs.off .g b{color:rgba(227,233,239,.28)}',
+'#sveglia .sl{width:46px;height:26px;border-radius:13px;border:1px solid rgba(227,233,239,.4);position:relative;flex:none}',
+'#sveglia .sl::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:rgba(227,233,239,.4)}',
+'#sveglia .svs:not(.off) .sl{border-color:var(--azzurro)}',
+'#sveglia .svs:not(.off) .sl::after{left:23px;background:var(--azzurro);box-shadow:0 0 8px rgba(159,193,218,.6)}',
+'#sveglia .ctrl{flex:1;display:flex;align-items:center;justify-content:center;gap:26px}',
+'#sveglia .pb{width:46px;height:46px;border-radius:50%;border:1px solid rgba(227,233,239,.6);background:#101b29;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05)}',
+'#sveglia .pb svg{width:18px;height:18px;fill:none;stroke:rgba(227,233,239,.9);stroke-width:1.3;stroke-linejoin:round}',
+'#sveglia .temi{flex:1;display:flex;align-items:center;justify-content:center;gap:9px}',
+'#sveglia .tema{width:56px;height:56px;border-radius:13px;border:1px solid rgba(227,233,239,.45);display:flex;align-items:center;justify-content:center}',
+'#sveglia .tema svg{width:32px;height:32px;fill:none;stroke:rgba(227,233,239,.8);stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}',
+'#sveglia .tema.sel{border-color:var(--azzurro);box-shadow:0 0 12px rgba(159,193,218,.45)}',
+'#sveglia .tema.sel svg{stroke:var(--azzurro)}'
+].join('\n');
+document.head.appendChild(css3);
+
+/* pagina «Fidati di me» */
+var pf=document.createElement('section'); pf.className='page'; pf.id='fidati';
+pf.innerHTML='<header class="head"><button class="back" aria-label="Indietro"></button><h1>Fidati di me</h1></header><div class="testo">'+FIDATI.map(function(f){return '<p>'+f.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</p>'}).join('')+'</div>';
+APP.insertBefore(pf,$('#ov'));
+/* pagina «Sveglia + Soglia del Sonno»: sola grafica, nessuna funzione attiva */
+var SVG_TEMI=[
+ '<svg viewBox="0 0 32 32"><path d="M3 27h26M5 27L13 11l5 8 3.5-5L27 27"/><path d="M22 9v-3h3v5"/></svg>',
+ '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="4.5"/><circle cx="16" cy="16" r="9"/><path d="M16 4v3M16 25v3M4 16h3M25 16h3M7.5 7.5l2 2M22.5 22.5l2 2M24.5 7.5l-2 2M9.5 22.5l-2 2"/></svg>',
+ '<svg viewBox="0 0 32 32"><path d="M13 27l1.5-16h3L19 27zM14 11l2-5 2 5M10 27h12M13.6 17h4.8M13.2 22h5.6"/></svg>',
+ '<svg viewBox="0 0 32 32"><path d="M4 14h15v9H4zM19 10h7v13h-7zM7 14V9h4v5"/><circle cx="9" cy="25" r="2.5"/><circle cx="16" cy="25" r="2.5"/><circle cx="23" cy="25" r="2.5"/></svg>',
+ '<svg viewBox="0 0 32 32"><path d="M9 18a4.5 4.5 0 0 1 .8-8.9A6 6 0 0 1 21.4 8 5 5 0 0 1 22 18z"/><path d="M11 21l-1.5 4M16 21l-1.5 4M21 21l-1.5 4"/></svg>'];
+function slotHtml(o,g,on){ var gg=['L','M','M','G','V','S','D'].map(function(l,i){return g.indexOf(i)>=0?'<b>'+l+'</b>':l}).join(''); gg=gg.replace(/(<b>.<\/b>|.)/g,function(m){return '<span>'+m+'</span>'}); return '<div class="svs'+(on?'':' off')+'"><div><div class="o">'+o+'</div><div class="g">'+['L','M','M','G','V','S','D'].map(function(l,i){return g.indexOf(i)>=0?'<b>'+l+'</b>':'<span>'+l+'</span>'}).join('')+'</div></div><div class="sl"></div></div>'; }
+var ps=document.createElement('section'); ps.className='page'; ps.id='sveglia';
+ps.innerHTML='<header class="head"><button class="back" aria-label="Indietro"></button><h1>Sveglia + Soglia</h1></header><div class="fasce">'+
+ '<div class="fascia"><div class="mt"><span>Le tue sveglie</span></div>'+slotHtml('07:00',[0,1,2,3,4],true)+slotHtml('08:30',[5,6],true)+slotHtml('06:15',[0,1,2,3,4],false)+'</div>'+
+ '<div class="fascia"><div class="mt"><span>Il tuo viaggio notturno</span><button class="qm" data-t="Ogni sera avvia la traccia che ti porterà dolcemente ad addormentarti. Ricordati di silenziare il telefono per non essere disturbato." aria-label="Informazioni"></button></div><div class="ctrl">'+
+   '<div class="pb"><svg viewBox="0 0 18 18"><path d="M5 3l10 6-10 6z"/></svg></div><div class="pb"><svg viewBox="0 0 18 18"><path d="M5.5 3.5v11M12.5 3.5v11"/></svg></div><div class="pb"><svg viewBox="0 0 18 18"><rect x="4" y="4" width="10" height="10" rx="1"/></svg></div></div></div>'+
+ '<div class="fascia"><div class="mt"><span>I tuoi compagni di viaggio</span><button class="qm" data-t="Scegli il tema sonoro che ti accompagnerà nella sveglia e nella soglia del sonno." aria-label="Informazioni"></button></div><div class="temi">'+
+   SVG_TEMI.map(function(s,i){return '<div class="tema'+(i===3?' sel':'')+'">'+s+'</div>'}).join('')+'</div></div></div>';
+APP.insertBefore(ps,$('#ov'));
+ps.addEventListener('click',function(e){ var q=e.target.closest('.qm[data-t]'); if(q){ e.stopPropagation(); K.pop(q.getAttribute('data-t')); } });
+
+/* blocchi della sotto-pagina dopo il Sigillo: «Il tuo obiettivo» e «La tua galleria» non più modificabili */
+document.addEventListener('click',function(e){ if(CICLO.sigillato && e.target.closest('#galleria [data-slot],#galleria [data-del]')){ e.stopPropagation(); e.preventDefault(); } },true);
+
+function applicaCiclo(){
+  var sig=!!CICLO.sigillato; document.body.classList.toggle('sig',sig);
+  $('#ta').readOnly=sig;
+  var menu=$('#home .menu'), rz=$('#rz');
+  ['fidati','sveglia'].forEach(function(n){ var b=menu.querySelector('[data-go='+n+']'); if(b) b.remove(); });
+  var fm=rz.querySelector('.fm'); if(fm) fm.remove();
+  if(!sig) return;
+  var bf=document.createElement('button'); bf.className='voce'; bf.setAttribute('data-go','fidati'); bf.textContent='Fidati di me';
+  var bs=document.createElement('button'); bs.className='voce'; bs.setAttribute('data-go','sveglia'); bs.textContent='Sveglia + Soglia del Sonno';
+  menu.appendChild(bf); menu.appendChild(bs);
+  bf.classList.toggle('lucc',!CICLO.fidati);                       /* fase 1: Luccichio su «Fidati di me» */
+  bs.classList.toggle('lucc',CICLO.fidati && !CICLO.sveglia);      /* fase 2: passa a «Sveglia + Soglia del Sonno» */
+  if(CICLO.frase){ var d=document.createElement('div'); d.className='fm'; d.textContent=CICLO.frase; rz.appendChild(d); rz.removeAttribute('aria-hidden'); }
+}
+document.addEventListener('click',function(e){
+  if(!CICLO.sigillato) return;
+  var g=e.target.closest('[data-go]'); if(!g) return; var n=g.getAttribute('data-go');
+  if(n==='fidati' && !CICLO.fidati){ CICLO.fidati=true; salvaCiclo(); setTimeout(applicaCiclo,300); }
+  if(n==='sveglia' && CICLO.fidati && !CICLO.sveglia){ CICLO.sveglia=true; salvaCiclo(); setTimeout(applicaCiclo,300); }
+},true);
+function resetCiclo(){ CICLO={sigillato:false,frase:'',fidati:false,sveglia:false}; try{localStorage.removeItem('kairos_ciclo');localStorage.removeItem('kairos_sigillo_ultima')}catch(e){} applicaCiclo(); }
+var reset0=K.reset; K.reset=function(){ resetCiclo(); reset0(); };
+applicaCiclo();
+
+window.GZ={dbg:function(){return JSON.stringify({S:!!S,t:S&&+(S.ctx.currentTime-S.T0).toFixed(1),riv:S&&S.riv,tR:S&&S.tR,st:prep.stato,cs:S&&S.ctx.state,sealed:S&&S.sealed,popup:S&&S.popup,ciclo:CICLO,log:rlog})},
+  aggiorna:function(t){ if(CICLO.sigillato) return; return aggiorna(t); },avvia:avvia,pannello:pannello,chiave:function(){return !!G.key},
+  attivo:function(){return attivo},
+  indietro:function(){ if(!S) return; try{history.pushState({n:9},'')}catch(e){} apriPopup(); }};
 })();

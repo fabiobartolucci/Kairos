@@ -8,7 +8,7 @@
 <title>Kairos</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300&family=Poppins:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
 /* L'app e' solo scura: i token sono identici in ogni modalita'. */
 :root{
@@ -204,7 +204,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
     </div>
     <nav class="menu"><button class="voce" data-go="mio">Il mio Kairos</button></nav>
     <div class="rz" id="rz" aria-hidden="true"></div>
-    <div class="microfooter"><span>Chi è Kairos •</span> <span>Hai bisogno di aiuto? •</span> <span>Ripristina acquisti •</span> <span>Privacy Policy •</span> <span id="ver">Kairos V 1.10</span></div>
+    <div class="microfooter"><span>Chi è Kairos •</span> <span>Hai bisogno di aiuto? •</span> <span>Ripristina acquisti •</span> <span>Privacy Policy •</span> <span id="ver">Kairos V 1.12</span></div>
   </section>
 
   <section class="page" id="mio">
@@ -334,7 +334,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   function go(n){ leave(); stack.push(n); try{history.pushState({n:stack.length},'')}catch(e){hist=false} show(n); }
   function doBack(){ if(stack.length>1){ leave(); stack.pop(); show(stack[stack.length-1]); } }
   function uiBack(){ if(hist){ try{history.back();return}catch(e){} } doBack(); }
-  window.addEventListener('popstate',doBack);
+  window.addEventListener('popstate',function(){ if(window.GZ && window.GZ.attivo()){ window.GZ.indietro(); return; } doBack(); });
 
   /* ---------- pop-up e avvisi ---------- */
   var ov=$('#ov'), popt=$('#popt'), tt, onClosePop=null;
@@ -570,7 +570,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
     foto:function(){return foto}, obiettivo:function(){return obiettivo}, nAudio:function(){return nAudio},
     pronto:function(){return tuttoPronto},
     audios:function(){return getAll('audio')},
-    reset:function(){ doReset(); }
+    reset:function(){ doReset(); },
+    home:function(){ leave(); stack=['home']; show('home'); },
+    pop:function(t){ popt.textContent=t; popt.style.whiteSpace=''; popt.classList.remove('lungo'); ov.classList.add('open'); }
   };
 
   /* ---------- caricamento iniziale ---------- */
@@ -608,7 +610,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   
 })();
 </script>
-<script src="giornozero.js?v=1.10"></script>
+<script src="giornozero.js?v=1.12"></script>
 
 </body>
 </html>
