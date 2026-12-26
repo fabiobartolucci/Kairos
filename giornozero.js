@@ -22,7 +22,7 @@ css.textContent=[
 '#rito.on{opacity:1;visibility:visible;transition:opacity 1.2s ease}',
 '#rito .rb{position:absolute;width:150px;height:150px;will-change:transform,opacity}',
 '#rito .rb img,.bolla img{position:absolute;left:0;top:0;width:100%;height:100%;display:block;will-change:transform}',
-'.bolla{position:relative}',
+'.bolla{position:relative}','.bolla img.on,.bolla img.off{transition:opacity 1.1s ease}','.bolla img.on{opacity:0}','.bolla.on img.on{opacity:1}','.bolla.on img.off{opacity:0}',
 '#rito .rev{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}',
 '#rito .rev img{width:100%;max-width:430px;display:block;opacity:0;filter:brightness(0) contrast(1.25);transition:opacity 3s cubic-bezier(.3,.1,.2,1),filter 3s cubic-bezier(.3,.1,.2,1)}',
 '#rito .rev.go img{opacity:1;filter:none}',
@@ -64,7 +64,7 @@ function estraiJSON(j){
 /* chiamata generateContent con tentativi (429, 5xx, timeout, JSON non valido) */
 async function genera(parts,tent){
   var ultimo;
-  var i=-1, max=tent||4;
+  var i=-1, max=tent||4, c429=0;
   while(++i<max){
     var usato=G.model;
     try{
@@ -82,8 +82,18 @@ async function genera(parts,tent){
         if(!alt) throw e;
         G.model=alt; salvaG(); riempiModelli(G.lista); i--; continue;
       }
-      if(e.status && e.status>=400 && e.status<500 && e.status!==429 && e.status!==408) throw e;
-      await sleep((e.status===429||e.status===503?6000:1500)*(i+1));
+      if(e.status===429){
+        c429++;
+        if(c429>=2){
+          scartati[usato]=1; var alt2=G.lista.filter(function(n){return !scartati[n]})[0];
+          if(alt2){ G.model=alt2; salvaG(); riempiModelli(G.lista); c429=0; i--; continue; }
+        }
+        var m=/retry in ([\d.]+)\s*s/i.exec(e.message||''); var att=m?Math.ceil(parseFloat(m[1]))+2:20;
+        if(c429>4) throw e;
+        await sleep(Math.min(att,40)*1000); i--; continue;
+      }
+      if(e.status && e.status>=400 && e.status<500 && e.status!==408) throw e;
+      await sleep((e.status===503?6000:1500)*(i+1));
     }
   }
   throw ultimo||new Error('errore sconosciuto');
@@ -128,9 +138,9 @@ async function localizza(foto){
   for(var ai=0;ai<am.length;ai++){
     var parts=[{text:P_LOC}];
     for(var i=0;i<og.length;i++){
-      parts.push({text:'Riferimento oggetto-ancora '+(i+1)+':'},{inline_data:{mime_type:'image/jpeg',data:await jpegB64(foto[og[i]].blob,1024)}});
+      parts.push({text:'Riferimento oggetto-ancora '+(i+1)+':'},{inline_data:{mime_type:'image/jpeg',data:await jpegB64(foto[og[i]].blob,768)}});
     }
-    parts.push({text:'Foto dell\'ambiente in cui cercare l\'oggetto (ULTIMA immagine):'},{inline_data:{mime_type:'image/jpeg',data:await jpegB64(foto[am[ai]].blob,1280)}});
+    parts.push({text:'Foto dell\'ambiente in cui cercare l\'oggetto (ULTIMA immagine):'},{inline_data:{mime_type:'image/jpeg',data:await jpegB64(foto[am[ai]].blob,1024)}});
     var r;
     try{ r=await genera(parts,3); }catch(e){ if(ai===am.length-1) throw e; continue; }
     if(r && r.trovato!==false && r.box_2d && r.box_2d.length===4) return {slot:am[ai],r:r};
@@ -144,7 +154,7 @@ var P_FRASE=function(obiettivo,nota){return 'Sei il Motore IA di Kairos (app di 
  'COMPITO A: dagli audio estrai SOLO ciò che l\'utente dice esplicitamente (ostacoli, paure, ansie e il registro con cui ne parla). Nessuna diagnosi, nessuna deduzione. '+
  'COMPITO B: genera UNA sola Frase Potente. Regole: afferma l\'obiettivo come già realizzato e presente (mai al futuro); non nominare il problema, la sostanza o il blocco; '+
  'punta a un sentire concreto (una sensazione corporea o una scena vissuta con calma), non a un\'etichetta astratta; per i blocchi emotivi afferma un\'azione serena e non un tratto di personalità; '+
- 'adatta il registro alla natura dell\'obiettivo (dipendenza: libertà e leggerezza; fisico: sensazione corporea; emotivo: scena vissuta con calma); tono da Guida, prima persona, breve (al massimo 18 parole, una sola frase). '+
+ 'adatta il registro alla natura dell\'obiettivo (dipendenza: libertà e leggerezza; fisico: sensazione corporea; emotivo: scena vissuta con calma); tono da Guida, prima persona. È un mantra che la persona ripeterà mentalmente più volte: brevissima, ritmica, facile da ricordare; punta a 4-7 parole e non superare MAI le 12 parole; una sola frase. '+
  'DIVIETI: nessun verbo al futuro; nessuna negazione (mai più, non, niente, nessuno, senza); nessun nome di sostanze o patologie; nessuna frase da manuale di auto-aiuto. '+
  (nota?('ATTENZIONE: la frase precedente non rispettava le regole ('+nota+'). Scrivine una diversa. '):'')+
  'Rispondi SOLO con JSON: {"analisi":{"ostacoli":[],"paure":[],"ansie":[]},"frase":"..."}.'};
@@ -152,10 +162,14 @@ var P_FRASE=function(obiettivo,nota){return 'Sei il Motore IA di Kairos (app di 
 var RE_FUT=/\b(sar[òoa]|sarai|saremo|sarete|saranno|avr[òa]|avrai|avremo|avrete|avranno|far[òa]|farai|faremo|farete|faranno|vivr[òa]|vivrai|potr[òa]|potrai|andr[òa]|andrai|vedr[òa]|vedrai|verr[òa]|verrai|star[òa]|starai|\w{3,}er[òa]|\w{3,}erai|\w{3,}eremo|\w{3,}erete|\w{3,}eranno|\w{3,}ir[òa]|\w{3,}irai|\w{3,}iremo|\w{3,}iranno)\b/i;
 var RE_NEG=/\b(non|mai|niente|nulla|nessun\w*|senza)\b/i;
 var RE_BAN=/(alcol|droga|stupefacent|fum[oa]|sigarett|cocain|eroin|cannabis|depress|ansia|ansios|panico|ossessi|dipendenz|disturbo|malattia|patolog)/i;
+var MAX_PAROLE=12;
+var SIGILLO=['È fatta. Sei già qui.','Il traguardo è già dietro di te.','Il passaggio è completato. Sei già la persona che hai scelto.','Il ciclo è chiuso. Lo hai già ottenuto.','Il sigillo è impresso. La tua nuova realtà è in atto.','L\'opera è conclusa. Vivi nel risultato.'].map(function(s){return norm(s)});
+function norm(s){return s.toLowerCase().replace(/["'`.,;:!?()\[\]]/g,'').replace(/\s+/g,' ').trim()}
 function controlloFrase(f){
   if(!f||typeof f!=='string') return 'vuota';
   f=f.trim(); var n=f.split(/\s+/).length;
-  if(n>24||f.length>170) return 'troppo lunga';
+  if(n>MAX_PAROLE||f.length>110) return 'troppo lunga ('+n+' parole, massimo '+MAX_PAROLE+')';
+  if(SIGILLO.indexOf(norm(f))>=0) return 'identica a una Formula di Sigillo';
   if(RE_NEG.test(f)) return 'contiene una negazione';
   if(RE_FUT.test(f)) return 'contiene un verbo al futuro';
   if(RE_BAN.test(f)) return 'contiene una parola vietata';
@@ -270,9 +284,8 @@ async function eseguiPrep(id){
   var t0=Date.now();
   try{
     var foto=K.foto(), audios=await K.audios();
-    var risLoc=localizza(foto).then(function(x){return {ok:x}},function(e){return {err:e}});
-    var risFr=generaFrase(K.obiettivo(),audios);
-    var loc=await risLoc, fr=await risFr;
+    var fr=await generaFrase(K.obiettivo(),audios);
+    var loc=await localizza(foto).then(function(x){return {ok:x}},function(e){return {err:e}});
     if(id!==prep.run) return;
     var blob=(foto.a0||foto[Object.keys(foto).filter(function(k){return k[0]==='a'})[0]]).blob, nota='';
     var envBlob=blob, l=null;
@@ -388,18 +401,19 @@ async function cercaAudio(ctx,nome){
 }
 
 /* la bolla è fatta di tre livelli: corpo senza riflessi + riflesso in alto a sinistra + striscia in basso a destra */
-function mkLayers(parent){
-  var im=parent.querySelector('img'); if(im) im.src='bolla-base.png';
-  var L={};
-  [['lu1','bolla-luce1.png'],['lu2','bolla-luce2.png']].forEach(function(p){
-    var d=document.createElement('img'); d.src=p[1]; d.alt=''; parent.appendChild(d); L[p[0]]=d;
-  });
+function mkLayers(parent,rito){
+  var im=parent.querySelector('img'), L={};
+  if(rito){ im.src='bolla-on-base.png'; im.className=''; }
+  else { im.src='bolla-base.png'; im.className='off'; }
+  var set=rito?[['lu1','bolla-on-luce1.png'],['lu2','bolla-on-luce2.png']]:[['lu1','bolla-luce1.png','off'],['lu2','bolla-luce2.png','off'],['ob','bolla-on-base.png','on'],['o1','bolla-on-luce1.png','on'],['o2','bolla-on-luce2.png','on']];
+  set.forEach(function(p){ var d=document.createElement('img'); d.src=p[1]; d.alt=''; if(p[2]) d.className=p[2]; parent.appendChild(d); L[p[0]]=d; });
   return L;
 }
 /* i riflessi si avvicinano al bordo quando la bolla si espande (ph 0..1) */
 function riflessi(L,ph){
-  L.lu1.style.transform='scale('+(1+0.15*ph).toFixed(4)+')';
-  L.lu2.style.transform='scale('+(1+0.085*ph).toFixed(4)+')';
+  var a='scale('+(1+0.15*ph).toFixed(4)+')', b='scale('+(1+0.085*ph).toFixed(4)+')';
+  L.lu1.style.transform=a; L.lu2.style.transform=b;
+  if(L.o1){ L.o1.style.transform=a; L.o2.style.transform=b; }
 }
 /* ================= bolla del menu: accesa = luci e ombre vive ================= */
 var BM=$('#bolla'), LM=mkLayers(BM);
@@ -423,11 +437,12 @@ function ease(p){var s=p*p*(3-2*p);return 0.5*p+0.5*s}
 
 async function avvia(){
   if(attivo) return; attivo=true;
+  try{ var de=document.documentElement; if(de.requestFullscreen && !document.fullscreenElement){ await Promise.race([de.requestFullscreen({navigationUI:'hide'}).then(function(){return sleep(350)}),sleep(900)]); } }catch(e){}
   var AC=window.AudioContext||window.webkitAudioContext, ctx=new AC(); try{ctx.resume()}catch(e){}
   /* la bolla del rito parte dove sta quella del menu */
   var src=$('#bolla'), rc=src.getBoundingClientRect(), ar=APP.getBoundingClientRect();
   var rb=$('#rb'); rb.innerHTML=''; var im=src.querySelector('img').cloneNode(); rb.appendChild(im);
-  var L=mkLayers(rb);
+  var L=mkLayers(rb,true);
   var size=rc.width; rb.style.width=rb.style.height=size+'px';
   rb.style.left=(rc.left-ar.left)+'px'; rb.style.top=(rc.top-ar.top)+'px';
   $('#rrev').classList.remove('go'); $('#rimg').removeAttribute('src'); $('#rfr').textContent='';
@@ -456,7 +471,7 @@ async function avvia(){
     var t=ctx.currentTime-T0;
     /* sfondo: dal Blu Guado al nero in 12 s */
     var k=Math.max(0,Math.min(1,t/12)); var bgc='rgb('+mix(20,0,k)+','+mix(33,0,k)+','+mix(48,0,k)+')'; rito.style.background=bgc;
-    if(bgc!==S.lastbg){ S.lastbg=bgc; var tc=document.querySelector('meta[name=theme-color]'); if(tc) tc.setAttribute('content','#'+[mix(20,0,k),mix(33,0,k),mix(48,0,k)].map(function(x){return ('0'+x.toString(16)).slice(-2)}).join('')); document.documentElement.style.background=bgc; document.body.style.background=bgc; rb.firstChild.style.filter='brightness('+(1-0.82*k).toFixed(3)+')'; }
+    if(bgc!==S.lastbg){ S.lastbg=bgc; var tc=document.querySelector('meta[name=theme-color]'); if(tc) tc.setAttribute('content','#'+[mix(20,0,k),mix(33,0,k),mix(48,0,k)].map(function(x){return ('0'+x.toString(16)).slice(-2)}).join('')); document.documentElement.style.background=bgc; document.body.style.background=bgc; }
     /* respiro: 7 cicli da 11 s (5,5 inspira + 5,5 espira) a partire dal secondo 12 */
     var sc=1, op=1, ph=0, MAX=1.38;
     if(t>=12 && t<89){ var c=(t-12)%11; ph=c<5.5?c/5.5:1-(c-5.5)/5.5; sc=1+(MAX-1)*ease(ph); }
@@ -495,6 +510,7 @@ function fine(){
   try{S.ctx.close()}catch(e){}
   try{S.wl&&S.wl.release()}catch(e){}
   S=null; attivo=false;
+  try{ if(document.fullscreenElement) document.exitFullscreen().catch(function(){}); }catch(e){}
   var tc=document.querySelector('meta[name=theme-color]'); if(tc) tc.setAttribute('content','#142130'); document.documentElement.style.background=''; document.body.style.background='';
   rito.classList.remove('on'); $('#rrev').classList.remove('go'); $('#rstop').classList.remove('on'); $('#rfine').classList.remove('on');
 }
