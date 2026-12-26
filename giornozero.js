@@ -22,7 +22,7 @@ css.textContent=[
 '#rito.on{opacity:1;visibility:visible;transition:opacity 1.2s ease}',
 '#rito .rb{position:absolute;width:150px;height:150px;will-change:transform,opacity}',
 '#rito .rb img,.bolla img{position:absolute;left:0;top:0;width:100%;height:100%;display:block;will-change:transform}',
-'.bolla{position:relative}','.bolla img.on,.bolla img.off{transition:opacity 1.1s ease}','.bolla img.on{opacity:0}','.bolla.on img.on{opacity:1}','.bolla.on img.off{opacity:0}',
+'.bolla{position:relative}','img.bb{filter:brightness(.7)}','img.hl{filter:brightness(.92)}','.bolla img.on,.bolla img.off{transition:opacity 1.1s ease}','.bolla img.on{opacity:0}','.bolla.on img.on{opacity:1}','.bolla.on img.off{opacity:0}',
 '#rito .rev{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}',
 '#rito .rev img{width:100%;max-width:430px;display:block;opacity:0;filter:brightness(0) contrast(1.25);transition:opacity 3s cubic-bezier(.3,.1,.2,1),filter 3s cubic-bezier(.3,.1,.2,1)}',
 '#rito .rev.go img{opacity:1;filter:none}',
@@ -403,9 +403,9 @@ async function cercaAudio(ctx,nome){
 /* la bolla è fatta di tre livelli: corpo senza riflessi + riflesso in alto a sinistra + striscia in basso a destra */
 function mkLayers(parent,rito){
   var im=parent.querySelector('img'), L={};
-  if(rito){ im.src='bolla-on-base.png'; im.className=''; }
+  if(rito){ im.src='bolla-on-base.png'; im.className='bb'; }
   else { im.src='bolla-base.png'; im.className='off'; }
-  var set=rito?[['lu1','bolla-on-luce1.png'],['lu2','bolla-on-luce2.png']]:[['lu1','bolla-luce1.png','off'],['lu2','bolla-luce2.png','off'],['ob','bolla-on-base.png','on'],['o1','bolla-on-luce1.png','on'],['o2','bolla-on-luce2.png','on']];
+  var set=rito?[['lu1','bolla-on-luce1.png','hl'],['lu2','bolla-on-luce2.png','hl']]:[['lu1','bolla-luce1.png','off'],['lu2','bolla-luce2.png','off'],['ob','bolla-on-base.png','on bb'],['o1','bolla-on-luce1.png','on hl'],['o2','bolla-on-luce2.png','on hl']];
   set.forEach(function(p){ var d=document.createElement('img'); d.src=p[1]; d.alt=''; if(p[2]) d.className=p[2]; parent.appendChild(d); L[p[0]]=d; });
   return L;
 }
