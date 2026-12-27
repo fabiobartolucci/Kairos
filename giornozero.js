@@ -312,7 +312,7 @@ pan.innerHTML='<div class="panel">'+
  '<button id="gsv">Prova la schermata della sveglia</button>'+
  '<div class="sep"></div>'+
  '<label>Rigenera esperienza: cosa cancellare</label>'+
- '<label class="chk"><input type="checkbox" id="rc">Ciclo dopo il Sigillo</label><label class="chk"><input type="checkbox" id="rb">Stato della bolla</label><label class="chk"><input type="checkbox" id="ra">Audio di Parlami di te</label><label class="chk"><input type="checkbox" id="rf">Foto della galleria</label><label class="chk"><input type="checkbox" id="ro">Obiettivo</label>'+
+ '<label class="chk"><input type="checkbox" id="x_c">Ciclo dopo il Sigillo</label><label class="chk"><input type="checkbox" id="x_b">Stato della bolla</label><label class="chk"><input type="checkbox" id="x_a">Audio di Parlami di te</label><label class="chk"><input type="checkbox" id="x_f">Foto della galleria</label><label class="chk"><input type="checkbox" id="x_o">Obiettivo</label>'+
  '<button id="gr">Cancella le voci scelte</button>'+
  '</div>';
 APP.appendChild(pan);
@@ -368,10 +368,10 @@ $('#gv').addEventListener('click',async function(){
   }catch(e){ gst.textContent='Errore: '+(e.message||e)+(e.status?(' (HTTP '+e.status+')'):''); }
 });
 $('#gr').addEventListener('click',function(){
-  var p={ciclo:$('#rc').checked,bolla:$('#rb').checked,audio:$('#ra').checked,foto:$('#rf').checked,obiettivo:$('#ro').checked};
+  var p={ciclo:$('#x_c').checked,bolla:$('#x_b').checked,audio:$('#x_a').checked,foto:$('#x_f').checked,obiettivo:$('#x_o').checked};
   if(!(p.ciclo||p.bolla||p.audio||p.foto||p.obiettivo)) return;
   pan.classList.remove('open'); if(p.ciclo) resetCiclo(); K.resetParti(p);
-  ['rc','rb','ra','rf','ro'].forEach(function(i){ $('#'+i).checked=false; });
+  ['c','b','a','f','o'].forEach(function(i){ $('#x_'+i).checked=false; });
 });
 $('#gsv').addEventListener('click',function(){ pan.classList.remove('open'); rvAvvia(0,0); });
 function aggiornaPannello(){
