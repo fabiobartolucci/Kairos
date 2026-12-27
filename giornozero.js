@@ -679,8 +679,8 @@ css3.textContent=[
 '#sveglia .sl::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:rgba(227,233,239,.4)}',
 '#sveglia .svs:not(.off) .sl{border-color:var(--azzurro)}',
 '#sveglia .svs:not(.off) .sl::after{left:21px;background:var(--azzurro);box-shadow:0 0 8px rgba(159,193,218,.6)}',
-'#sveglia .ctrl{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:22px}',
-'#sveglia .pbt{position:relative;width:clamp(48px,8.5vh,64px);aspect-ratio:1;flex:none;padding:0;border:0;background:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .1s ease}',
+'#sveglia .ctrl{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:26px}',
+'#sveglia .pbt{position:relative;width:clamp(58px,10.5vh,78px);aspect-ratio:1;flex:none;padding:0;border:0;background:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .1s ease}',
 '#sveglia .pbt img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none;transition:opacity .12s ease}',
 '#sveglia .pbt img.a{opacity:0}',
 '#sveglia .pbt.on img.a,#sveglia .pbt.dn img.a{opacity:1}',
@@ -719,9 +719,62 @@ APP.insertBefore(ps,$('#ov'));
 ps.addEventListener('click',function(e){ var q=e.target.closest('.qm[data-t]'); if(q){ e.stopPropagation(); K.pop(q.getAttribute('data-t')); } });
 
 
-/* comandi: abbassamento al tocco, slide-off per annullare, azione al rilascio (solo grafica) */
-var PB={play:false,pausa:false};
-function pbAgg(){ var b=ps.querySelectorAll('.pbt'); b.forEach(function(x){ var c=x.getAttribute('data-c'); if(c==='play') x.classList.toggle('on',PB.play&&!PB.pausa); if(c==='pausa') x.classList.toggle('on',PB.pausa); }); }
+/* ===== viaggio notturno: audio vero. Loop senza vuoto (Web Audio, sample-accurate) instradato in un elemento <audio>
+   così il browser lo tratta come riproduzione multimediale (continua a schermo spento). 20 min a pieno volume, poi fade di 1 min. ===== */
+var TEMI=['rifugio','cuore','porto','treno','pioggia'], TEMI_N=['Rifugio in Quota','Il Cuore Meccanico',"L'Eco del Porto",'Viaggio Notturno','Pioggia'];
+var AU=null, AEL=null, ADST=null, NB={}, NS=null, selTema=3, DM=null, nPending=false;
+function AUD(){ if(AU) return AU; var AC=window.AudioContext||window.webkitAudioContext; AU=new AC();
+  try{ ADST=AU.createMediaStreamDestination(); AEL=new Audio(); AEL.srcObject=ADST.stream; AEL.setAttribute('playsinline',''); }catch(e){ ADST=null; AEL=null; }
+  return AU; }
+function OUT(){ return ADST||AU.destination; }
+function elPlay(){ try{ if(AEL){ var p=AEL.play(); if(p&&p.catch) p.catch(function(){}); } }catch(e){} }
+function elPause(){ try{ AEL&&AEL.pause(); }catch(e){} }
+async function cuffie(){
+  try{ var d=await navigator.mediaDevices.enumerateDevices();
+    return d.some(function(x){ return x.kind==='audiooutput' && /head|cuff|bluetooth|buds|airpod|wired|usb|auricol/i.test(x.label||''); }); }catch(e){ return false; }
+}
+async function caricaTema(t,k){
+  var key=TEMI[t]+'_'+k; if(NB[key]) return NB[key];
+  var r=await fetch('audio/'+key+'.m4a'); if(!r.ok) throw new Error('audio non trovato: '+key);
+  var b=await AUD().decodeAudioData(await r.arrayBuffer()); NB[key]=b; return b;
+}
+function pbAgg(){ ps.querySelectorAll('.pbt').forEach(function(x){ var c=x.getAttribute('data-c'); if(c==='play') x.classList.toggle('on',!!NS&&!NS.pausa); if(c==='pausa') x.classList.toggle('on',!!NS&&NS.pausa); }); }
+function stopDemo(){ if(DM){ try{ DM.g.gain.cancelScheduledValues(AU.currentTime); DM.g.gain.setTargetAtTime(0,AU.currentTime,0.03); DM.s.stop(AU.currentTime+0.2); }catch(e){} DM=null; if(!NS) elPause(); } }
+async function demo(i){
+  try{
+    if(NS) return; var c=AUD(); elPlay(); await c.resume(); stopDemo();
+    var buf=await caricaTema(i,(await cuffie())?'cuffie':'speaker'); if(NS) return;
+    var t=c.currentTime+0.03, g=c.createGain(), s=c.createBufferSource(); s.buffer=buf; s.connect(g); g.connect(OUT());
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(1,t+0.3); g.gain.setValueAtTime(1,t+3.0); g.gain.linearRampToValueAtTime(0,t+3.5);
+    s.start(t); s.stop(t+3.6); DM={s:s,g:g}; s.onended=function(){ if(DM&&DM.s===s){ DM=null; if(!NS) elPause(); } };
+  }catch(e){}
+}
+async function notteAvvia(){
+  if(NS||nPending) return; nPending=true;
+  try{
+    var c=AUD(); elPlay(); await c.resume(); stopDemo();
+    var buf=await caricaTema(selTema,(await cuffie())?'cuffie':'speaker');
+    var t=c.currentTime+0.05, g=c.createGain(), s=c.createBufferSource(); s.buffer=buf; s.loop=true; s.connect(g); g.connect(OUT());
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(1,t+0.3);           /* micro fade-in 300 ms */
+    g.gain.setValueAtTime(1,t+1200); g.gain.linearRampToValueAtTime(0,t+1260);      /* 20 min pieni, fade di 1 min, silenzio al 21° */
+    s.start(t); s.stop(t+1260.2); var ns={s:s,g:g,t:t,pausa:false}; NS=ns;
+    s.onended=function(){ if(NS===ns){ NS=null; elPause(); pbAgg(); if('mediaSession' in navigator) navigator.mediaSession.playbackState='none'; } };
+    if('mediaSession' in navigator){ try{
+      navigator.mediaSession.metadata=new MediaMetadata({title:'Il tuo viaggio notturno',artist:'Kairos',album:TEMI_N[selTema]});
+      navigator.mediaSession.playbackState='playing';
+      navigator.mediaSession.setActionHandler('play',notteRiprendi); navigator.mediaSession.setActionHandler('pause',nottePausa); navigator.mediaSession.setActionHandler('stop',notteStop);
+    }catch(e){} }
+  }catch(e){ NS=null; }
+  nPending=false; pbAgg();
+}
+function nottePausa(){ if(!NS||NS.pausa) return; NS.pausa=true; AU.suspend(); if('mediaSession' in navigator) navigator.mediaSession.playbackState='paused'; pbAgg(); }
+function notteRiprendi(){ if(!NS||!NS.pausa) return; NS.pausa=false; elPlay(); AU.resume(); if('mediaSession' in navigator) navigator.mediaSession.playbackState='playing'; pbAgg(); }
+function notteStop(){
+  var ns=NS; if(!ns) return; NS=null; pbAgg();
+  AU.resume().then(function(){ var n=AU.currentTime; try{ ns.g.gain.cancelScheduledValues(n); ns.g.gain.setValueAtTime(ns.g.gain.value,n); ns.g.gain.linearRampToValueAtTime(0,n+0.3); ns.s.stop(n+0.35); }catch(e){} setTimeout(elPause,500); });
+  if('mediaSession' in navigator) navigator.mediaSession.playbackState='none';
+}
+/* comandi: abbassamento al tocco, slide-off per annullare, azione al rilascio */
 ps.querySelectorAll('.pbt').forEach(function(b){
   var inside=false;
   function dentro(e){ var r=b.getBoundingClientRect(); return e.clientX>=r.left-4&&e.clientX<=r.right+4&&e.clientY>=r.top-4&&e.clientY<=r.bottom+4; }
@@ -731,29 +784,14 @@ ps.querySelectorAll('.pbt').forEach(function(b){
   b.addEventListener('pointerup',function(e){
     b.classList.remove('dn'); if(!inside||!dentro(e)){ inside=false; return; } inside=false;
     var c=b.getAttribute('data-c');
-    if(c==='play'){ PB.play=true; PB.pausa=false; }
-    else if(c==='pausa'){ if(PB.play) PB.pausa=true; }
-    else { PB.play=false; PB.pausa=false; b.classList.add('on'); setTimeout(function(){ b.classList.remove('on'); },320); }
-    pbAgg();
+    if(c==='play'){ if(NS&&NS.pausa) notteRiprendi(); else notteAvvia(); }
+    else if(c==='pausa'){ nottePausa(); }
+    else { notteStop(); b.classList.add('on'); setTimeout(function(){ b.classList.remove('on'); },320); }
   });
   b.addEventListener('contextmenu',function(e){ e.preventDefault(); });
 });
-/* temi sonori: una sola icona accesa; il tap lancia una demo di 3,5 s con fade-in di 300 ms (suoni segnaposto) */
-var demoCtx=null, demoStop=null;
-var DEMO=[[73,110,0],[49,98,0],[110,165,0],[65,98,1],[0,0,2]];   /* quota, cuore, porto, treno, pioggia */
-function demo(i){
-  try{
-    if(demoStop) demoStop();
-    var AC=window.AudioContext||window.webkitAudioContext; if(!demoCtx) demoCtx=new AC(); var c=demoCtx; c.resume();
-    var t=c.currentTime, g=c.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.14,t+0.3); g.gain.setValueAtTime(0.14,t+3.0); g.gain.linearRampToValueAtTime(0,t+3.5); g.connect(c.destination);
-    var nodes=[], d=DEMO[i];
-    if(d[2]===2){ var n=Math.floor(c.sampleRate*3.5), buf=c.createBuffer(1,n,c.sampleRate), da=buf.getChannelData(0); for(var k=0;k<n;k++) da[k]=Math.random()*2-1; var sr=c.createBufferSource(); sr.buffer=buf; var f=c.createBiquadFilter(); f.type='highpass'; f.frequency.value=1500; sr.connect(f); f.connect(g); sr.start(t); nodes.push(sr); }
-    else [d[0],d[1]].forEach(function(fr){ var o=c.createOscillator(); o.type=d[2]===1?'triangle':'sine'; o.frequency.value=fr; o.connect(g); o.start(t); o.stop(t+3.5); nodes.push(o); });
-    demoStop=function(){ try{ g.gain.cancelScheduledValues(c.currentTime); g.gain.setTargetAtTime(0,c.currentTime,0.03); nodes.forEach(function(x){try{x.stop(c.currentTime+0.2)}catch(e){}}); }catch(e){} demoStop=null; };
-    setTimeout(function(){ if(demoStop&&g) {} },3600);
-  }catch(e){}
-}
-ps.addEventListener('click',function(e){ var t=e.target.closest('.tema'); if(!t) return; ps.querySelectorAll('.tema').forEach(function(x){x.classList.remove('sel')}); t.classList.add('sel'); demo(+t.getAttribute('data-i')); });
+/* temi sonori: una sola icona accesa; il tap lancia 3,5 s del loop con fade-in di 300 ms (se la notte non sta suonando) */
+ps.addEventListener('click',function(e){ var t=e.target.closest('.tema'); if(!t) return; ps.querySelectorAll('.tema').forEach(function(x){x.classList.remove('sel')}); t.classList.add('sel'); selTema=+t.getAttribute('data-i'); demo(selTema); });
 
 /* blocchi della sotto-pagina dopo il Sigillo: «Il tuo obiettivo» e «La tua galleria» non più modificabili */
 document.addEventListener('click',function(e){ if(CICLO.sigillato && e.target.closest('#galleria [data-slot],#galleria [data-del]')){ e.stopPropagation(); e.preventDefault(); } },true);
@@ -782,7 +820,7 @@ function resetCiclo(){ CICLO={sigillato:false,frase:'',fidati:false,sveglia:fals
 var reset0=K.reset; K.reset=function(){ resetCiclo(); reset0(); };
 applicaCiclo();
 
-window.GZ={dbg:function(){return JSON.stringify({S:!!S,t:S&&+(S.ctx.currentTime-S.T0).toFixed(1),riv:S&&S.riv,tR:S&&S.tR,st:prep.stato,cs:S&&S.ctx.state,sealed:S&&S.sealed,popup:S&&S.popup,ciclo:CICLO,log:rlog})},
+window.GZ={dbg:function(){return JSON.stringify({notte:{on:!!NS,pausa:NS&&NS.pausa,ctx:AU&&AU.state,t:AU&&+AU.currentTime.toFixed(2),buf:Object.keys(NB)},S:!!S,t:S&&+(S.ctx.currentTime-S.T0).toFixed(1),riv:S&&S.riv,tR:S&&S.tR,st:prep.stato,cs:S&&S.ctx.state,sealed:S&&S.sealed,popup:S&&S.popup,ciclo:CICLO,log:rlog})},
   aggiorna:function(t){ if(CICLO.sigillato) return; return aggiorna(t); },avvia:avvia,pannello:pannello,chiave:function(){return !!G.key},
   attivo:function(){return attivo},
   indietro:function(){ if(!S) return; try{history.pushState({n:9},'')}catch(e){} apriPopup(); }};
