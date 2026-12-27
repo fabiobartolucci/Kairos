@@ -309,8 +309,11 @@ pan.innerHTML='<div class="panel">'+
  '<div class="st" id="gps"></div>'+
  '<div class="sep"></div>'+
  '<label>Prova vibrazione</label><button id="gv1">Impulso 1 s</button><button id="gv2">5 impulsi 200 ms</button><button id="gv3">Continua 9,8 s</button><div class="st" id="gvs"></div>'+
+ '<button id="gsv">Prova la schermata della sveglia</button>'+
  '<div class="sep"></div>'+
- '<button id="gr">Rigenera esperienza</button>'+
+ '<label>Rigenera esperienza: cosa cancellare</label>'+
+ '<label class="chk"><input type="checkbox" id="rc">Ciclo dopo il Sigillo</label><label class="chk"><input type="checkbox" id="rb">Stato della bolla</label><label class="chk"><input type="checkbox" id="ra">Audio di Parlami di te</label><label class="chk"><input type="checkbox" id="rf">Foto della galleria</label><label class="chk"><input type="checkbox" id="ro">Obiettivo</label>'+
+ '<button id="gr">Cancella le voci scelte</button>'+
  '</div>';
 APP.appendChild(pan);
 var gk=$('#gk'), gm=$('#gm'), gst=$('#gst'), gps=$('#gps');
@@ -364,7 +367,13 @@ $('#gv').addEventListener('click',async function(){
     if(K.pronto()) aggiorna(true);
   }catch(e){ gst.textContent='Errore: '+(e.message||e)+(e.status?(' (HTTP '+e.status+')'):''); }
 });
-$('#gr').addEventListener('click',function(){ pan.classList.remove('open'); K.reset(); });
+$('#gr').addEventListener('click',function(){
+  var p={ciclo:$('#rc').checked,bolla:$('#rb').checked,audio:$('#ra').checked,foto:$('#rf').checked,obiettivo:$('#ro').checked};
+  if(!(p.ciclo||p.bolla||p.audio||p.foto||p.obiettivo)) return;
+  pan.classList.remove('open'); if(p.ciclo) resetCiclo(); K.resetParti(p);
+  ['rc','rb','ra','rf','ro'].forEach(function(i){ $('#'+i).checked=false; });
+});
+$('#gsv').addEventListener('click',function(){ pan.classList.remove('open'); rvAvvia(0,0); });
 function aggiornaPannello(){
   var t='Pre-elaborazione: '+prep.stato+(prep.nota?(' — '+prep.nota):'')+(prep.stato==='errore'?(' — '+prep.err):'');
   if(prep.stato==='errore') t='Pre-elaborazione: errore — '+prep.nota;
@@ -666,6 +675,28 @@ css3.textContent=[
 '.sig #mio .voce[data-go=obiettivo],.sig #mio .voce[data-go=galleria]{opacity:.62}',
 '.testo{margin:26px 32px 0;overflow:auto}',
 '.testo p{font-size:16px;line-height:1.6;color:rgba(227,233,239,.88);margin-bottom:22px}',
+'#svimp .svb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-around;padding:10px 26px calc(var(--safe-b) + 24px)}',
+'#svimp .wheel{position:relative;display:flex;align-items:center;justify-content:center;gap:6px;height:200px}',
+'#svimp .wcol{height:200px;width:86px;overflow-y:scroll;scroll-snap-type:y mandatory;scroll-padding:80px 0;padding:80px 0;box-sizing:border-box;scrollbar-width:none;-webkit-mask-image:linear-gradient(transparent,#000 32%,#000 68%,transparent);mask-image:linear-gradient(transparent,#000 32%,#000 68%,transparent)}',
+'#svimp .wcol::-webkit-scrollbar{display:none}',
+'#svimp .wcol div{height:40px;line-height:40px;text-align:center;font-size:30px;font-weight:300;color:var(--bianco);scroll-snap-align:start}',
+'#svimp .wsep{font-size:30px;font-weight:300;color:var(--bianco);padding-bottom:4px}',
+'#svimp .wband{position:absolute;left:0;right:0;top:80px;height:40px;border-top:1px solid var(--linea);border-bottom:1px solid var(--linea);pointer-events:none}',
+'#svimp .gdays{display:flex;gap:7px;justify-content:center}',
+'#svimp .gd{width:34px;height:34px;display:flex;align-items:center;justify-content:center;border-radius:50%;padding:0;background:none;border:1px solid rgba(227,233,239,.4);color:rgba(227,233,239,.7);font:inherit;font-size:14px;font-weight:300;transition:border-color .25s ease,box-shadow .25s ease,color .25s ease}',
+'#svimp .gd.on{border-color:var(--azzurro);color:var(--azzurro);box-shadow:0 0 10px rgba(159,193,218,.5)}',
+'#svimp .gok{width:64px;height:64px;padding:0;background:none;border:0}',
+'#svimp .gok svg{width:100%;height:100%;fill:none;stroke:var(--azzurro);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 6px rgba(159,193,218,.5))}',
+'#sveglia .svs{cursor:pointer}',
+'#sveglia .sl{padding:0;background:none}',
+'#risv{position:absolute;inset:0;z-index:70;background:#0d1621;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0;visibility:hidden;transition:opacity .8s ease,visibility 0s .8s;-webkit-user-select:none;user-select:none;touch-action:manipulation}',
+'#risv.on{opacity:1;visibility:visible;transition:opacity .8s ease}',
+'#risv .rt{font-size:72px;font-weight:300;letter-spacing:2px;color:rgba(227,233,239,.88)}',
+'#risv .rh{margin-top:18px;font-size:13px;color:rgba(227,233,239,.4);text-align:center;padding:0 40px;line-height:1.5}',
+'#risv .rx{position:absolute;left:50%;bottom:calc(var(--safe-b,0px) + 70px);transform:translateX(-50%);width:68px;height:68px;border-radius:50%;border:1px solid rgba(227,233,239,.7);background:#101b29;padding:0;box-shadow:0 3px 8px rgba(0,0,0,.35)}',
+'#risv .rx svg{width:100%;height:100%;fill:none;stroke:rgba(227,233,239,.9);stroke-width:1.2;stroke-linecap:round}',
+'#gzp .chk{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:14px;color:rgba(227,233,239,.85)}',
+'#gzp .chk input{width:18px;height:18px}',
 '#sveglia .fasce{flex:1;min-height:0;display:flex;flex-direction:column;margin-bottom:calc(var(--safe-b) + 8px)}',
 '#sveglia .fascia{flex:1 1 0;min-height:0;overflow:hidden;border-top:1px solid var(--linea);padding:6px 26px 0;display:flex;flex-direction:column}',
 '#sveglia .mt{flex:none;display:flex;align-items:center;justify-content:space-between;height:24px;font-size:13px;color:rgba(227,233,239,.7);letter-spacing:.4px}',
@@ -710,7 +741,7 @@ function slotHtml(o,g,on){ var gg=['L','M','M','G','V','S','D'].map(function(l,i
 function PBT(n){return '<button class="pbt" data-c="'+n+'" aria-label="'+n+'"><img class="r" src="pb-'+n+'-riposo.png" alt="" draggable="false"><img class="a" src="pb-'+n+'-attivo.png" alt="" draggable="false"></button>'}
 var ps=document.createElement('section'); ps.className='page'; ps.id='sveglia';
 ps.innerHTML='<header class="head"><button class="back" aria-label="Indietro"></button><h1>Sveglia + Soglia</h1></header><div class="fasce">'+
- '<div class="fascia"><div class="mt"><span>Le tue sveglie</span></div>'+slotHtml('07:00',[0,1,2,3,4],true)+slotHtml('08:30',[5,6],true)+slotHtml('06:15',[0,1,2,3,4],false)+'</div>'+
+ '<div class="fascia"><div class="mt"><span>Le tue sveglie</span></div>'+'<div id="svlist" style="flex:1;min-height:0;display:flex;flex-direction:column"></div>'+'</div>'+
  '<div class="fascia"><div class="mt"><span>Il tuo viaggio notturno</span><button class="qm" data-t="Ogni sera avvia la traccia che ti porterà dolcemente ad addormentarti. Ricordati di silenziare il telefono per non essere disturbato." aria-label="Informazioni"></button></div><div class="ctrl">'+
    ''+PBT('play')+PBT('pausa')+PBT('stop')+'</div></div>'+
  '<div class="fascia"><div class="mt"><span>I tuoi compagni di viaggio</span><button class="qm" data-t="Scegli il tema sonoro che ti accompagnerà nella sveglia e nella soglia del sonno." aria-label="Informazioni"></button></div><div class="temi">'+
@@ -793,6 +824,79 @@ ps.querySelectorAll('.pbt').forEach(function(b){
 /* temi sonori: una sola icona accesa; il tap lancia 3,5 s del loop con fade-in di 300 ms (se la notte non sta suonando) */
 ps.addEventListener('click',function(e){ var t=e.target.closest('.tema'); if(!t) return; ps.querySelectorAll('.tema').forEach(function(x){x.classList.remove('sel')}); t.classList.add('sel'); selTema=+t.getAttribute('data-i'); demo(selTema); });
 
+
+/* ===== sveglie: programmazione (dati in localStorage, formato semplice e leggibile da un futuro guscio nativo) ===== */
+var SV=[{h:7,m:0,g:[0,1,2,3,4],on:false},{h:7,m:30,g:[0,1,2,3,4],on:false},{h:8,m:0,g:[0,1,2,3,4],on:false}];
+try{ var sj=JSON.parse(localStorage.getItem('kairos_sveglie')||'null'); if(sj&&sj.sveglie&&sj.sveglie.length===3) SV=sj.sveglie; }catch(e){}
+function svSalva(){ try{ localStorage.setItem('kairos_sveglie',JSON.stringify({v:1,sveglie:SV})); }catch(e){} }
+function z2(n){ return (n<10?'0':'')+n; }
+var INIZ=['L','M','M','G','V','S','D'];
+function svRender(){
+  var h=''; SV.forEach(function(a,i){
+    h+='<div class="svs'+(a.on?'':' off')+'" data-i="'+i+'"><div><div class="o">'+z2(a.h)+':'+z2(a.m)+'</div><div class="g">'+INIZ.map(function(l,d){return a.g.indexOf(d)>=0?'<b>'+l+'</b>':'<span>'+l+'</span>'}).join('')+'</div></div><button class="sl" data-sl="1" aria-label="Attiva o disattiva"></button></div>';
+  });
+  $('#svlist').innerHTML=h;
+}
+svRender();
+var SVC=-1;
+var pi=document.createElement('section'); pi.className='page'; pi.id='svimp';
+pi.innerHTML='<header class="head"><button class="back" aria-label="Indietro"></button><h1>Impostazioni Sveglia</h1></header><div class="svb">'+
+ '<div class="wheel"><div class="wcol" id="wh">'+Array.apply(null,Array(24)).map(function(_,i){return '<div>'+z2(i)+'</div>'}).join('')+'</div><div class="wsep">:</div><div class="wcol" id="wm">'+Array.apply(null,Array(60)).map(function(_,i){return '<div>'+z2(i)+'</div>'}).join('')+'</div><div class="wband"></div></div>'+
+ '<div class="gdays">'+INIZ.map(function(l,i){return '<button class="gd" data-d="'+i+'">'+l+'</button>'}).join('')+'</div>'+
+ '<button class="gok" id="gok" aria-label="Conferma"><svg viewBox="0 0 48 48"><path d="M10 25l9 9 19-21"/></svg></button></div>';
+APP.insertBefore(pi,$('#ov'));
+ps.addEventListener('click',function(e){
+  var r=e.target.closest('.svs'); if(!r) return; var i=+r.getAttribute('data-i');
+  if(e.target.closest('.sl')){ SV[i].on=!SV[i].on; svSalva(); svRender(); return; }
+  SVC=i; K.go('svimp');
+  var a=SV[i], wh=$('#wh'), wm=$('#wm');
+  function pos(){ wh.scrollTop=a.h*40; wm.scrollTop=a.m*40; } pos(); setTimeout(pos,60); setTimeout(pos,360);
+  pi.querySelectorAll('.gd').forEach(function(b){ b.classList.toggle('on',a.g.indexOf(+b.getAttribute('data-d'))>=0); });
+});
+pi.querySelectorAll('.gd').forEach(function(b){ b.addEventListener('click',function(){ b.classList.toggle('on'); }); });
+$('#gok').addEventListener('click',function(){
+  if(SVC<0) return; var a=SV[SVC];
+  a.h=Math.max(0,Math.min(23,Math.round($('#wh').scrollTop/40))); a.m=Math.max(0,Math.min(59,Math.round($('#wm').scrollTop/40)));
+  a.g=[]; pi.querySelectorAll('.gd').forEach(function(b){ if(b.classList.contains('on')) a.g.push(+b.getAttribute('data-d')); });
+  a.on=true; svSalva(); svRender(); K.back();
+});
+
+/* ===== risveglio (con l'app aperta): suona il file sveglia del tema, X spegne, tocco altrove rinvia di 5 minuti (max 3) ===== */
+var rv=document.createElement('div'); rv.id='risv';
+rv.innerHTML='<div class="rt" id="rvt">07:00</div><div class="rh" id="rvh">Tocca lo schermo per rinviare</div><button class="rx" id="rvx" aria-label="Spegni"><svg viewBox="0 0 68 68"><path d="M25 25l18 18M43 25L25 43"/></svg></button>';
+APP.appendChild(rv);
+var RG=null, SNZ=null, ultimoScatto='';
+var BASE=[0,0.25,0.45,0.65];
+async function rvSuona(a,n){
+  try{
+    if(NS) notteStop(); stopDemo();
+    var c=AUD(); elPlay(); await c.resume();
+    var buf=await caricaTema(selTema,'sveglia'); if(!RG||RG.a!==a||RG.n!==n) return;
+    var t=c.currentTime+0.05, g=c.createGain(), s=c.createBufferSource(); s.buffer=buf; s.connect(g); g.connect(OUT());
+    g.gain.setValueAtTime(BASE[n],t); g.gain.linearRampToValueAtTime(1,t+15);     /* scalino di partenza crescente a ogni rinvio, poi fade-in */
+    s.start(t); RG.s=s; RG.g=g; s.onended=function(){ if(RG&&RG.s===s){ RG.s=null; elPause(); } };
+  }catch(e){}
+}
+function rvFerma(){ if(!RG) return; var c=AU; try{ if(RG.g&&RG.s){ var n=c.currentTime; RG.g.gain.cancelScheduledValues(n); RG.g.gain.setValueAtTime(RG.g.gain.value,n); RG.g.gain.linearRampToValueAtTime(0,n+0.25); RG.s.stop(n+0.3); } }catch(e){} setTimeout(elPause,400); }
+function rvAvvia(i,n){
+  if(RG) return; var a=SV[i]; RG={a:a,i:i,n:n,s:null,g:null};
+  $('#rvt').textContent=z2(a.h)+':'+z2(a.m);
+  $('#rvh').textContent=n<3?'Tocca lo schermo per rinviare':'';
+  rv.classList.add('on'); rvSuona(a,n);
+}
+$('#rvx').addEventListener('click',function(e){ e.stopPropagation(); rvFerma(); RG=null; SNZ=null; rv.classList.remove('on'); });
+rv.addEventListener('click',function(){
+  if(!RG||RG.n>=3) return; var i=RG.i, n=RG.n+1; rvFerma(); RG=null; rv.classList.remove('on');
+  SNZ={i:i,n:n,t:Date.now()+5*60*1000};
+});
+setInterval(function(){
+  var d=new Date();
+  if(RG) return;
+  if(SNZ && Date.now()>=SNZ.t){ var q=SNZ; SNZ=null; rvAvvia(q.i,q.n); return; }
+  var key=d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate()+'-'+d.getHours()+'-'+d.getMinutes(), gi=(d.getDay()+6)%7;
+  for(var i=0;i<3;i++){ var a=SV[i]; if(a.on&&a.h===d.getHours()&&a.m===d.getMinutes()&&a.g.indexOf(gi)>=0&&ultimoScatto!==key+'-'+i){ ultimoScatto=key+'-'+i; rvAvvia(i,0); return; } }
+},1000);
+
 /* blocchi della sotto-pagina dopo il Sigillo: «Il tuo obiettivo» e «La tua galleria» non più modificabili */
 document.addEventListener('click',function(e){ if(CICLO.sigillato && e.target.closest('#galleria [data-slot],#galleria [data-del]')){ e.stopPropagation(); e.preventDefault(); } },true);
 
@@ -820,7 +924,7 @@ function resetCiclo(){ CICLO={sigillato:false,frase:'',fidati:false,sveglia:fals
 var reset0=K.reset; K.reset=function(){ resetCiclo(); reset0(); };
 applicaCiclo();
 
-window.GZ={dbg:function(){return JSON.stringify({notte:{on:!!NS,pausa:NS&&NS.pausa,ctx:AU&&AU.state,t:AU&&+AU.currentTime.toFixed(2),buf:Object.keys(NB)},S:!!S,t:S&&+(S.ctx.currentTime-S.T0).toFixed(1),riv:S&&S.riv,tR:S&&S.tR,st:prep.stato,cs:S&&S.ctx.state,sealed:S&&S.sealed,popup:S&&S.popup,ciclo:CICLO,log:rlog})},
+window.GZ={dbg:function(){return JSON.stringify({ring:RG&&{n:RG.n,suona:!!RG.s},snz:SNZ&&{n:SNZ.n,tra:Math.round((SNZ.t-Date.now())/1000)},sv:SV,notte:{on:!!NS,pausa:NS&&NS.pausa,ctx:AU&&AU.state,t:AU&&+AU.currentTime.toFixed(2),buf:Object.keys(NB)},S:!!S,t:S&&+(S.ctx.currentTime-S.T0).toFixed(1),riv:S&&S.riv,tR:S&&S.tR,st:prep.stato,cs:S&&S.ctx.state,sealed:S&&S.sealed,popup:S&&S.popup,ciclo:CICLO,log:rlog})},
   aggiorna:function(t){ if(CICLO.sigillato) return; return aggiorna(t); },avvia:avvia,pannello:pannello,chiave:function(){return !!G.key},
   attivo:function(){return attivo},
   indietro:function(){ if(!S) return; try{history.pushState({n:9},'')}catch(e){} apriPopup(); }};

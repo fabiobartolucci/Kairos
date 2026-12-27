@@ -204,7 +204,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
     </div>
     <nav class="menu"><button class="voce" data-go="mio">Il mio Kairos</button></nav>
     <div class="rz" id="rz" aria-hidden="true"></div>
-    <div class="microfooter"><span>Chi è Kairos •</span> <span>Hai bisogno di aiuto? •</span> <span>Ripristina acquisti •</span> <span>Privacy Policy •</span> <span id="ver">Kairos V 1.14</span></div>
+    <div class="microfooter"><span>Chi è Kairos •</span> <span>Hai bisogno di aiuto? •</span> <span>Ripristina acquisti •</span> <span>Privacy Policy •</span> <span id="ver">Kairos V 1.15</span></div>
   </section>
 
   <section class="page" id="mio">
@@ -563,6 +563,14 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
     toast('Esperienza rigenerata.');
   }
 
+  function doResetParti(p){
+    if(p.foto){ Object.keys(foto).forEach(function(k){ togli(k) }); mem.foto={}; if(db) tx('foto','readwrite',function(st){st.clear()}); }
+    if(p.audio){ mem.audio=[]; if(db) tx('audio','readwrite',function(st){st.clear()}); nAudio=0; drawSegni(); }
+    if(p.obiettivo){ obiettivo=''; ta.value=''; try{localStorage.removeItem('kairos_obiettivo')}catch(x){} }
+    if(p.bolla){ lancioLetto=false; lancioMem=false; try{localStorage.removeItem('kairos_lancio')}catch(x){} }
+    tuttoPronto=false; refreshReq(); toast('Fatto.');
+  }
+
   /* ---------- ponte verso il Giorno Zero ---------- */
   var _rr=refreshReq;
   refreshReq=function(){ _rr(); if(window.GZ) window.GZ.aggiorna(tuttoPronto); };
@@ -571,6 +579,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
     pronto:function(){return tuttoPronto},
     audios:function(){return getAll('audio')},
     reset:function(){ doReset(); },
+    resetParti:function(p){ doResetParti(p); },
+    go:function(n){ go(n); }, back:function(){ uiBack(); },
     home:function(){ leave(); stack=['home']; show('home'); },
     pop:function(t){ popt.textContent=t; popt.style.whiteSpace=''; popt.classList.remove('lungo'); ov.classList.add('open'); }
   };
@@ -610,7 +620,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   
 })();
 </script>
-<script src="giornozero.js?v=1.14"></script>
+<script src="giornozero.js?v=1.15"></script>
 
 </body>
 </html>
