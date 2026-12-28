@@ -5,7 +5,11 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.app.WallpaperManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.util.Base64;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -149,7 +153,34 @@ public class MainActivity extends Activity {
             } catch (Exception e) { }
         }
 
+        /** Imposta il collage come sfondo della SOLA schermata di blocco. Ritorna "ok" o un messaggio d'errore. */
         @JavascriptInterface
-        public String versione() { return "1.0"; }
+        public String impostaBlocco(String base64Jpeg) {
+            try {
+                if (Build.VERSION.SDK_INT < 24) return "Android troppo vecchio";
+                WallpaperManager wm = WallpaperManager.getInstance(MainActivity.this);
+                if (!wm.isWallpaperSupported()) return "sfondi non supportati";
+                if (Build.VERSION.SDK_INT >= 24 && !wm.isSetWallpaperAllowed()) return "impostazione sfondo non consentita";
+                byte[] d = Base64.decode(base64Jpeg, Base64.DEFAULT);
+                Bitmap bm = BitmapFactory.decodeByteArray(d, 0, d.length);
+                if (bm == null) return "immagine non leggibile";
+                wm.setBitmap(bm, null, true, WallpaperManager.FLAG_LOCK);
+                bm.recycle();
+                return "ok";
+            } catch (Throwable e) { return "errore: " + e.getClass().getSimpleName() + " " + e.getMessage(); }
+        }
+
+        /** Svuota lo slot dello sfondo di blocco: il blocco ricade sullo sfondo della Home. */
+        @JavascriptInterface
+        public String svuotaBlocco() {
+            try {
+                if (Build.VERSION.SDK_INT < 24) return "Android troppo vecchio";
+                WallpaperManager.getInstance(MainActivity.this).clear(WallpaperManager.FLAG_LOCK);
+                return "ok";
+            } catch (Throwable e) { return "errore: " + e.getClass().getSimpleName() + " " + e.getMessage(); }
+        }
+
+        @JavascriptInterface
+        public String versione() { return "1.1"; }
     }
 }
