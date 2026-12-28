@@ -1,0 +1,15 @@
+name: prova
+on:
+  push:
+    branches: [prova-actions]
+jobs:
+  verifica:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Strumenti Android disponibili
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls $ANDROID_HOME/platforms 2>/dev/null | head
+          java -version 2>&1 | head -1
+          node --version
