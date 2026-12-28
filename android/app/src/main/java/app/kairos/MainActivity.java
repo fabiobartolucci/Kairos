@@ -5,6 +5,9 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.provider.MediaStore;
+import androidx.core.content.FileProvider;
+import java.io.File;
 import android.app.WallpaperManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -29,11 +32,12 @@ import android.webkit.WebViewClient;
 public class MainActivity extends Activity {
     static final String HOST = "fabiobartolucci.github.io";
     static final String URL = "https://fabiobartolucci.github.io/Kairos/kairos.html";
-    static final int REQ_FILE = 11, REQ_MIC = 12;
+    static final int REQ_FILE = 11, REQ_MIC = 12, REQ_CAM = 13;
 
     private WebView web;
     private ValueCallback<Uri[]> fileCb;
     private PermissionRequest micReq;
+    private Uri camUri;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -89,6 +93,18 @@ public class MainActivity extends Activity {
                 if (fileCb != null) fileCb.onReceiveValue(null);
                 fileCb = cb;
                 try {
+                    if (p.isCaptureEnabled()) {
+                        try {
+                            File dir = new File(getCacheDir(), "foto"); dir.mkdirs();
+                            File f = File.createTempFile("scatto", ".jpg", dir);
+                            camUri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fp", f);
+                            Intent ci = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                            ci.putExtra(MediaStore.EXTRA_OUTPUT, camUri);
+                            ci.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            startActivityForResult(ci, REQ_CAM);
+                            return true;
+                        } catch (Exception ce) { camUri = null; }
+                    }
                     startActivityForResult(p.createIntent(), REQ_FILE);
                 } catch (Exception e) {
                     fileCb = null;
@@ -113,6 +129,12 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int code, int res, Intent data) {
+        if (code == REQ_CAM && fileCb != null) {
+            Uri u = camUri; camUri = null;
+            fileCb.onReceiveValue(res == RESULT_OK && u != null ? new Uri[]{u} : null);
+            fileCb = null;
+            return;
+        }
         if (code == REQ_FILE && fileCb != null) {
             fileCb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
             fileCb = null;

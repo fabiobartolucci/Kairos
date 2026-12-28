@@ -124,6 +124,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 .pback::before{content:"";position:absolute;left:17px;top:14px;width:15px;height:15px;border-left:2.5px solid var(--bianco);border-bottom:2.5px solid var(--bianco);transform:rotate(45deg)}
 #pos{position:absolute;inset:0;z-index:35;background:var(--guado);display:none;flex-direction:column}
 #pos.on{display:flex}
+#pos.view .ppov{display:none}
+#galleria .qm::before{border-color:var(--bianco);color:var(--bianco)}
 #pos .pbar{position:relative;height:calc(56px + var(--safe-t));padding-top:var(--safe-t);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:300;color:var(--bianco)}
 #pos .parea{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:6px 18px}
 #pos .pfr{position:relative;overflow:hidden;border-radius:18px;background:#0b141e;border:1px solid rgba(227,233,239,.28);touch-action:none;user-select:none;-webkit-user-select:none}
@@ -218,7 +220,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
     </div>
     <nav class="menu"><button class="voce" data-go="mio">Il mio Kairos</button></nav>
     <div class="rz" id="rz" aria-hidden="true"></div>
-    <div class="microfooter"><span>Chi è Kairos •</span> <span>Hai bisogno di aiuto? •</span> <span>Ripristina acquisti •</span> <span>Privacy Policy •</span> <span id="ver">Kairos V 1.19</span></div>
+    <div class="microfooter"><span>Chi è Kairos •</span> <span>Hai bisogno di aiuto? •</span> <span>Ripristina acquisti •</span> <span>Privacy Policy •</span> <span id="ver">Kairos V 1.20</span></div>
   </section>
 
   <section class="page" id="mio">
@@ -276,7 +278,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   <div class="overlay" id="ovS"><div class="sheet" id="sheet" role="dialog"><button id="sCam">Scatta una foto</button><button id="sGal">Scegli dalla galleria</button><button id="sNo">Annulla</button></div></div>
   <div class="overlay" id="ovQ"><div class="qc"><img id="qcImg" alt=""><div class="az"><button id="qcRiprova">Riprova</button><button class="ok" id="qcOk">Accetta</button></div></div></div>
   <div id="pos" aria-hidden="true">
-    <div class="pbar"><button class="pback" id="posBack" aria-label="Indietro"></button><span>Inquadratura</span></div>
+    <div class="pbar"><button class="pback" id="posBack" aria-label="Indietro"></button><span id="posTit">Inquadratura</span></div>
     <div class="parea" id="posArea"><div class="pfr" id="posFr"><canvas id="posCv"></canvas><div class="ppov" id="posPov"></div></div></div>
     <div class="pgui"><button class="ptxt" id="posCambia">Cambia foto</button><button class="pok" id="posOk" aria-label="Conferma"><svg viewBox="0 0 48 48"><path d="M10 25l9 9 19-21"/></svg></button><span class="ptxt" style="visibility:hidden">Cambia foto</span></div>
   </div>
@@ -559,7 +561,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
     if(e.target.closest('.back')){uiBack();return}
     var p=e.target.closest('[data-pop]'); if(p){openPop(p.getAttribute('data-pop'));return}
     var d=e.target.closest('[data-del]'); if(d){togli(d.getAttribute('data-del'));e.stopPropagation();return}
-    var sl=e.target.closest('[data-slot]'); if(sl){var sid=sl.getAttribute('data-slot'); if(sid.charAt(0)==='b'&&foto[sid]){posApri(sid,foto[sid].blob,false);return} openSheet(sid);return}
+    var sl=e.target.closest('[data-slot]'); if(sl){var sid=sl.getAttribute('data-slot'); if(foto[sid]){posApri(sid,foto[sid].blob,false,sid.charAt(0)!=='b');return} openSheet(sid);return}
   });
 
 
@@ -573,7 +575,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   function geoPov(ar,arPov){ var bw=.9, bh=Math.min(.3033,bw*ar/arPov*1.14); return {l:.05,r:.05,b:.03,h:bh,w:bw,t:1-.03-bh}; }
   window.K_geo={ar:schermoAR,pov:geoPov};
   function posMisure(){
-    var ar=$('#posArea'), aw=ar.clientWidth-36, ah=ar.clientHeight-12, r=schermoAR();
+    var ar=$('#posArea'), aw=ar.clientWidth-36, ah=ar.clientHeight-12, r=P.view&&P.bm?P.bm.width/P.bm.height:schermoAR();
     var fw=Math.min(aw,ah*r), fh=fw/r; posFr.style.width=fw+'px'; posFr.style.height=fh+'px';
     var gp=geoPov(r,16/9), pv=$('#posPov'); pv.style.top=(gp.t*100)+'%'; pv.style.height=(gp.h*100)+'%'; pv.style.bottom='auto'; pv.style.borderRadius=(fw*.03)+'px';
     var d=Math.min(2,window.devicePixelRatio||1); posCv.width=Math.round(fw*d); posCv.height=Math.round(fh*d); P.fw=fw; P.fh=fh;
@@ -590,8 +592,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
     g.imageSmoothingQuality='high';
     g.drawImage(P.bm,posCv.width/2-P.ox*P.bm.width*sc,posCv.height/2-P.oy*P.bm.height*sc,P.bm.width*sc,P.bm.height*sc);
   }
-  function posApri(id,blob,nuova){
-    P.id=id; P.blob=blob; P.nuova=!!nuova; P.ptr={};
+  function posApri(id,blob,nuova,vista){
+    P.id=id; P.blob=blob; P.nuova=!!nuova; P.view=!!vista; P.ptr={}; pos.classList.toggle('view',!!vista); $('#posTit').textContent=vista?'La tua foto':'Inquadratura';
     var q=nuova?null:INQ[id]; P.k=q&&q.k||1; P.ox=q&&q.ox!=null?q.ox:.5; P.oy=q&&q.oy!=null?q.oy:.5;
     var ap=function(bm){
       P.bm=bm; pos.classList.add('on'); pos.setAttribute('aria-hidden','false'); posAperto=true;
@@ -604,14 +606,14 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   function posChiudiUI(){ posAperto=false; pos.classList.remove('on'); pos.setAttribute('aria-hidden','true'); if(P.bm&&P.bm.close) try{P.bm.close()}catch(e){} P.bm=null; }
   function posEsci(){ posChiudiUI(); if(hist){ posSkip=true; try{history.back()}catch(e){posSkip=false} } }
   $('#posOk').addEventListener('click',function(){
-    if(!P.bm) return; posClamp(); INQ[P.id]={k:+P.k.toFixed(4),ox:+P.ox.toFixed(5),oy:+P.oy.toFixed(5)}; salvaInq();
+    if(!P.bm) return; if(P.view){ posEsci(); return; } posClamp(); INQ[P.id]={k:+P.k.toFixed(4),ox:+P.ox.toFixed(5),oy:+P.oy.toFixed(5)}; salvaInq();
     if(P.nuova) metti(P.id,P.blob);
     posEsci();
   });
   $('#posBack').addEventListener('click',function(){ posEsci(); });
   $('#posCambia').addEventListener('click',function(){ var id=P.id; posEsci(); setTimeout(function(){openSheet(id)},60); });
   function ptrN(){return Object.keys(P.ptr).length}
-  posFr.addEventListener('pointerdown',function(e){ try{posFr.setPointerCapture(e.pointerId)}catch(x){} P.ptr[e.pointerId]={x:e.clientX,y:e.clientY}; P.l=null; });
+  posFr.addEventListener('pointerdown',function(e){ if(P.view) return; try{posFr.setPointerCapture(e.pointerId)}catch(x){} P.ptr[e.pointerId]={x:e.clientX,y:e.clientY}; P.l=null; });
   posFr.addEventListener('pointermove',function(e){
     var a=P.ptr[e.pointerId]; if(!a||!P.bm) return;
     var ids=Object.keys(P.ptr), sc=posCover()*P.k;
@@ -624,7 +626,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   });
   function posUp(e){ delete P.ptr[e.pointerId]; }
   posFr.addEventListener('pointerup',posUp); posFr.addEventListener('pointercancel',posUp);
-  posFr.addEventListener('wheel',function(e){ e.preventDefault(); P.k*=e.deltaY<0?1.08:1/1.08; posDisegna(); },{passive:false});
+  posFr.addEventListener('wheel',function(e){ e.preventDefault(); if(P.view) return; P.k*=e.deltaY<0?1.08:1/1.08; posDisegna(); },{passive:false});
   window.addEventListener('resize',function(){ if(posAperto){ posMisure(); posDisegna(); } });
   window.K_inq=function(id){ return INQ[id]||null; };
 
@@ -708,7 +710,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   
 })();
 </script>
-<script src="giornozero.js?v=1.19"></script>
+<script src="giornozero.js?v=1.20"></script>
 
 </body>
 </html>
