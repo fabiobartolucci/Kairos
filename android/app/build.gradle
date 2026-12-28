@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' }
+
+def run = (System.getenv("RUN_NUMBER") ?: "1") as int
+def ksPath = System.getenv("KS_PATH")
+
+android {
+    namespace 'app.kairos'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'app.kairos'
+        minSdk 24
+        targetSdk 34
+        versionCode run
+        versionName "1.0." + run
+    }
+    signingConfigs {
+        if (ksPath) {
+            release {
+                storeFile file(ksPath)
+                storePassword System.getenv("KS_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (ksPath) { signingConfig signingConfigs.release }
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

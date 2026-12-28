@@ -490,8 +490,8 @@ var SIGILLO_TXT=['È fatta. Sei già qui.','Il traguardo è già dietro di te.',
 var NOMI_AUDIO=['accoglienza','clip01','clip02','clip07','clip08','clip13','clip14','file2','file3a','file3b','file4'];
 
 /* vibrazione fissa e continua: un solo schema lungo (Chrome limita ogni impulso a ~10 s e lo schema a 99 voci) */
-function vibraStart(){ try{ if(navigator.vibrate){ var p=[]; for(var i=0;i<49;i++){p.push(9800,25)} var ok=navigator.vibrate(p); LOG('vibrazione '+(ok?'accettata':'RIFIUTATA dal browser')); } else LOG('vibrazione non supportata'); }catch(e){ LOG('vibrazione errore: '+e.message); } }
-function vibraStop(){ try{ if(navigator.vibrate) navigator.vibrate(0); }catch(e){} }
+function vibraStart(){ try{ if(window.KairosNative){ KairosNative.vibra(600000); LOG('vibrazione nativa'); return; } if(navigator.vibrate){ var p=[]; for(var i=0;i<49;i++){p.push(9800,25)} var ok=navigator.vibrate(p); LOG('vibrazione '+(ok?'accettata':'RIFIUTATA dal browser')); } else LOG('vibrazione non supportata'); }catch(e){ LOG('vibrazione errore: '+e.message); } }
+function vibraStop(){ try{ if(window.KairosNative){ KairosNative.vibraStop(); return; } if(navigator.vibrate) navigator.vibrate(0); }catch(e){} }
 function suona(buf,when,gain){ var s=S.ctx.createBufferSource(); s.buffer=buf; var g=S.ctx.createGain(); g.gain.value=gain||0.9; s.connect(g); g.connect(S.ctx.destination); s.start(when); S.srcs.push(s); return s; }
 
 async function avvia(){
@@ -530,7 +530,7 @@ function ciclo(){
   var ctx=s.ctx, T=ctx.currentTime, t=T-s.T0, rb=s.rb;
   /* sfondo: dal Blu Guado al nero in 12 s; barre di sistema e pagina seguono */
   var k=cl01(t/12), bgc='rgb('+mix(20,0,k)+','+mix(33,0,k)+','+mix(48,0,k)+')'; rito.style.background=bgc;
-  if(bgc!==s.lastbg){ s.lastbg=bgc; var tc=document.querySelector('meta[name=theme-color]'); if(tc) tc.setAttribute('content','#'+[mix(20,0,k),mix(33,0,k),mix(48,0,k)].map(function(x){return ('0'+x.toString(16)).slice(-2)}).join('')); document.documentElement.style.background=bgc; document.body.style.background=bgc; }
+  if(bgc!==s.lastbg){ s.lastbg=bgc; var tc=document.querySelector('meta[name=theme-color]'); if(tc) tc.setAttribute('content','#'+[mix(20,0,k),mix(33,0,k),mix(48,0,k)].map(function(x){return ('0'+x.toString(16)).slice(-2)}).join('')); document.documentElement.style.background=bgc; document.body.style.background=bgc; try{ if(window.KairosNative) KairosNative.colore(mix(20,0,k),mix(33,0,k),mix(48,0,k)); }catch(e){} }
   /* bolla: 7 cicli da 11 s dal secondo 12; dissolvenza 89–92 */
   var sc=1, op=1, ph=0, MAX=1.38;
   if(t>=12 && t<89){ var c=(t-12)%11; ph=c<5.5?c/5.5:1-(c-5.5)/5.5; sc=1+(MAX-1)*ease(ph); }
@@ -668,7 +668,7 @@ function fine(){
   try{S.wl&&S.wl.release()}catch(e){}
   clearTimeout(S.stT);
   S=null; attivo=false;
-  var tc=document.querySelector('meta[name=theme-color]'); if(tc) tc.setAttribute('content','#142130'); document.documentElement.style.background=''; document.body.style.background='';
+  var tc=document.querySelector('meta[name=theme-color]'); if(tc) tc.setAttribute('content','#142130'); document.documentElement.style.background=''; document.body.style.background=''; try{ if(window.KairosNative) KairosNative.colore(20,33,48); }catch(e){}
   rito.classList.remove('on'); $('#rstopb').classList.remove('on'); $('#rpop').classList.remove('on');
 }
 
