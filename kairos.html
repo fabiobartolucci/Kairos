@@ -220,7 +220,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
     </div>
     <nav class="menu"><button class="voce" data-go="mio">Il mio Kairos</button></nav>
     <div class="rz" id="rz" aria-hidden="true"></div>
-    <div class="microfooter"><span>Chi è Kairos •</span> <span>Hai bisogno di aiuto? •</span> <span>Ripristina acquisti •</span> <span>Privacy Policy •</span> <span id="ver">Kairos V 1.20</span></div>
+    <div class="microfooter"><span>Chi è Kairos •</span> <span>Hai bisogno di aiuto? •</span> <span>Ripristina acquisti •</span> <span>Privacy Policy •</span> <span id="ver">Kairos V 1.21</span></div>
   </section>
 
   <section class="page" id="mio">
@@ -527,9 +527,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
     if(!file) return;
     if(file.type==='image/gif'){toast('Gli sfondi animati non sono supportati.');return}
     ridimensiona(file).then(function(b){
-      if(viaCam){
-        pendente=b; $('#qcImg').src=URL.createObjectURL(b); ovQ.classList.add('open');
-      }else{ metti2(slotCorrente,b); }
+      /* la conferma "ok / riprova" la fa già la fotocamera di sistema: qui non la ripetiamo */
+      metti2(slotCorrente,b);
     }).catch(function(){toast('Immagine non leggibile.')});
   }
   fCam.addEventListener('change',function(){scelta(fCam.files&&fCam.files[0])});
