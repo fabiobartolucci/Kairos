@@ -541,11 +541,11 @@ function ciclo(){
   if(bgc!==s.lastbg){ s.lastbg=bgc; var tc=document.querySelector('meta[name=theme-color]'); if(tc) tc.setAttribute('content','#'+[mix(20,0,k),mix(33,0,k),mix(48,0,k)].map(function(x){return ('0'+x.toString(16)).slice(-2)}).join('')); document.documentElement.style.background=bgc; document.body.style.background=bgc; try{ if(window.KairosNative) KairosNative.colore(mix(20,0,k),mix(33,0,k),mix(48,0,k)); }catch(e){} }
   /* bolla: 7 cicli da 11 s dal secondo 12; dissolvenza 89–92 */
   var sc=1, op=1, ph=0, MAX=1.38;
-  if(t>=12 && t<89){ var c=(t-12)%11; ph=c<5.5?c/5.5:1-(c-5.5)/5.5; sc=1+(MAX-1)*ease(ph); }
+  if(t>=12 && t<89){ var c=(t-12)%11; ph=0.5-0.5*Math.cos(2*Math.PI*c/11); sc=1+(MAX-1)*ph; /* sinusoide pura: 5,5 s inspira, 5,5 s espira, svolte morbide in cima e in fondo */ }
   else if(t>=89){ op=Math.max(0,1-(t-89)/3); }
   var mp=0.006*Math.sin(t*2.1)+0.004*Math.sin(t*3.7+1);
   rb.style.transform='scale('+(sc*(1+mp)).toFixed(4)+')'; rb.style.opacity=op.toFixed(3);
-  riflessi(s.L,ease(ph));
+  riflessi(s.L,ph);
   /* rivelazione: dal secondo 93, appena immagine e frase sono pronte */
   if(t>=93 && !s.riv){
     if(prep.stato==='pronta'||t>=93+45||(prep.stato==='errore'&&t>=93+8)){ rivela(prep.stato==='pronta'); }
