@@ -70,6 +70,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 #home .brand{transition:transform 1s cubic-bezier(.45,.05,.25,1)}
 #home .menu,#home .microfooter{transition:transform 1s cubic-bezier(.45,.05,.25,1),opacity .9s ease}
 #home.splash{pointer-events:none}
+/* pallino flottante (anteprima): vetro smerigliato leggero, pulsazione lenta e quasi impercettibile; fermo e non interattivo */
+.pallino{position:absolute;right:22px;bottom:calc(var(--safe-b,0px) + 112px);width:58px;height:58px;border-radius:50%;background:url(pallino.png) center/100% 100% no-repeat;-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);pointer-events:none;animation:respiroP 7s ease-in-out infinite;transition:opacity .9s ease}
+@keyframes respiroP{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
+#home.splash .pallino{opacity:0}
 #home.splash .bub{opacity:0}
 #home.splash.s1 .bub{opacity:1}
 #home.splash .letters,#home.splash .tagline{opacity:0}
@@ -220,7 +224,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
     </div>
     <nav class="menu"><button class="voce" data-go="mio">Il mio Kairos</button></nav>
     <div class="rz" id="rz" aria-hidden="true"></div>
-    <div class="microfooter"><span>Chi è Kairos •</span> <span>Hai bisogno di aiuto? •</span> <span>Ripristina acquisti •</span> <span>Privacy Policy •</span> <span id="ver">Kairos V 1.22</span></div>
+    <div class="pallino" aria-hidden="true"></div>
+    <div class="microfooter"><span>Chi è Kairos •</span> <span>Hai bisogno di aiuto? •</span> <span>Ripristina acquisti •</span> <span>Privacy Policy •</span> <span id="ver">Kairos V 1.23</span></div>
   </section>
 
   <section class="page" id="mio">
@@ -709,7 +714,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   
 })();
 </script>
-<script src="giornozero.js?v=1.22"></script>
+<script src="giornozero.js?v=1.23"></script>
 
 </body>
 </html>

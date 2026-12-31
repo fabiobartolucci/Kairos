@@ -223,6 +223,74 @@ function maskDaRisposta(r,W,H){
     im.src=src;
   });
 }
+/* ---- Metodo POV definitivo (versione 16) ----
+   ambra (curve + luci) -> sfocatura variabile centrata sull'oggetto (estesa ai bordi) -> bloom ambrato -> velo ambra -> vignettatura leggera.
+   Tarato su foto larga 1138 px: tutti i raggi in pixel si scalano con W/1138. */
+var POV_LUT=[[0,2,4,5,7,9,10,12,14,16,18,19,21,23,24,26,28,30,32,33,35,37,38,40,42,44,46,47,49,51,52,54,56,57,58,60,61,62,64,65,66,67,68,70,71,72,74,75,76,77,78,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,98,99,100,101,102,103,104,105,106,106,107,108,108,109,110,110,111,112,112,113,114,114,115,116,116,117,118,119,120,120,121,122,122,123,124,125,126,127,128,129,130,130,131,132,132,133,134,135,136,136,137,138,138,139,140,141,142,142,143,144,144,145,146,147,148,148,149,150,151,152,153,154,154,155,156,157,158,159,160,161,162,162,163,164,165,166,167,168,169,170,171,172,173,174,175,176,176,177,178,179,180,181,182,183,184,184,185,185,186,186,186,186,186,187,187,188,188,188,189,189,190,190,190,190,190,191,191,192,192,192,193,193,194,194,194,194,195,196,196,198,201,203,205,208,210,212,215,217,220,222,224,227,229,230,230,231,232,232,233,234,235,235,236,237,237,238,239,240,240,241,242,242,243,244,244,245,246,246,247,248,249,249,250,251,251,252],[0,2,3,4,6,8,9,10,12,14,15,16,18,20,21,22,24,26,27,28,30,32,33,34,36,37,38,40,41,42,44,46,47,48,50,52,53,54,55,56,57,58,60,61,62,63,64,65,66,67,68,69,70,71,72,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,88,89,90,91,92,92,93,94,94,94,95,96,96,96,97,98,98,99,100,100,101,102,102,103,104,104,105,106,106,107,108,109,110,110,111,112,112,112,113,113,114,114,114,114,114,115,115,116,116,117,118,118,119,120,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,138,139,140,140,141,142,142,143,144,144,144,145,146,146,146,147,148,148,148,148,149,149,150,150,150,151,151,152,152,152,152,152,153,153,154,154,154,155,155,156,156,156,156,156,157,157,157,158,158,158,158,158,159,159,159,160,160,160,160,160,161,161,161,162,162,162,162,162,163,163,165,167,169,171,173,175,177,179,181,183,185,187,189,191,193,195,196,196,197,198,198,199,200,201,201,202,203,203,204,205,206,206,207,208,208,209,210,210,211,212,212,213,214],[0,1,2,4,5,6,8,10,11,12,14,15,16,17,18,20,21,22,24,26,27,28,30,31,32,33,34,36,37,38,40,42,43,44,46,47,48,49,50,52,53,54,54,54,55,55,55,55,55,55,56,56,56,56,56,56,56,57,58,59,60,62,63,64,66,68,70,71,73,75,76,78,80,80,81,82,82,82,82,83,83,83,84,84,84,84,84,85,85,86,86,86,87,88,88,89,90,91,92,92,93,94,94,94,95,95,96,96,96,96,96,97,97,97,98,98,98,98,98,99,99,99,100,100,100,100,100,101,101,102,103,104,105,106,107,108,109,110,110,111,112,113,114,114,115,115,116,116,116,116,116,117,117,117,118,118,118,118,118,119,119,119,120,120,120,120,120,120,120,120,120,121,121,121,122,122,122,122,122,122,122,122,122,123,123,123,124,124,124,124,124,125,125,125,126,126,126,126,127,128,128,128,129,130,130,130,131,132,132,132,132,133,133,134,134,134,135,136,136,136,137,138,138,138,139,140,141,142,143,144,145,147,148,149,150,151,152,153,154,154,155,156,156,157,158,159,159,160,161,161,162,163,164,164,165,166]];
+function padM(src,w,h,p){ /* copia con bordo specchiato (niente bordi trasparenti quando si sfoca) */
+  var c=canvas(w+2*p,h+2*p), g=c.getContext('2d');
+  for(var i=-1;i<=1;i++) for(var j=-1;j<=1;j++){
+    g.save(); g.translate(p+i*w+(i?w:0),p+j*h+(j?h:0)); g.scale(i?-1:1,j?-1:1); g.drawImage(src,0,0); g.restore();
+  }
+  return c;
+}
+function sfocaDati(src,w,h,sigma){ /* pixel RGBA dell'immagine sfocata (gaussiana, sigma in px) */
+  var p=Math.ceil(sigma*3), pc=padM(src,w,h,p), c=canvas(w+2*p,h+2*p), g=c.getContext('2d');
+  g.filter='blur('+sigma+'px)'; g.drawImage(pc,0,0); return g.getImageData(p,p,w,h).data;
+}
+function dalDati(arr,w,h){ var c=canvas(w,h), g=c.getContext('2d'), im=g.createImageData(w,h); im.data.set(arr); g.putImageData(im,0,0); return c; }
+function pov16(base,W,H,xo,yo){
+  var N=W*H, k=W/1138, bd=base.getContext('2d').getImageData(0,0,W,H).data, i, c;
+  /* 1) ambratura: curva ridotta (55%) + curva piena sulle luci (maschera dalla luminosità sfocata) */
+  var gr=new Uint8ClampedArray(N*4);
+  for(i=0;i<N;i++){ var v=Math.round(0.299*bd[4*i]+0.587*bd[4*i+1]+0.114*bd[4*i+2]); gr[4*i]=gr[4*i+1]=gr[4*i+2]=v; gr[4*i+3]=255; }
+  var lb=sfocaDati(dalDati(gr,W,H),W,H,20*k), am=new Uint8ClampedArray(N*4);
+  for(i=0;i<N;i++){
+    var m=(lb[4*i]-165)/60; m=m<0?0:(m>1?1:m); m=m*m*(3-2*m);
+    for(c=0;c<3;c++){ var x=bd[4*i+c], f=POV_LUT[c][x], o=(x+(f-x)*0.55)*(1-m)+f*m; if(c===2) o*=1-0.07*m; else if(c===1) o*=1-0.02*m; am[4*i+c]=o; }
+    am[4*i+3]=255;
+  }
+  var ac=dalDati(am,W,H);
+  /* 2) sfocatura variabile: 19 px a 0,6 larghezze dall'oggetto, poi cresce fino a 40 px a 1,1 larghezze */
+  var Rv=[0,2,4,6,9,12,16,20,26,32,40], nL=Rv.length, idx=new Uint8Array(N), wt=new Float32Array(N), y, xx;
+  for(y=0;y<H;y++) for(xx=0;xx<W;xx++){
+    var dx=(xx+0.5)/W-xo, dy=((y+0.5)/H-yo)*H/W, d=Math.sqrt(dx*dx+dy*dy);
+    var t1=d/0.6; t1=t1<0?0:(t1>1?1:t1); var t2=(d-0.6)/0.5; t2=t2<0?0:(t2>1?1:t2);
+    var r=19*Math.pow(t1,1.25)+21*t2, j=0; while(j<nL-2 && Rv[j+1]<=r) j++;
+    var w=(r-Rv[j])/(Rv[j+1]-Rv[j]); w=w<0?0:(w>1?1:w); i=y*W+xx; idx[i]=j; wt[i]=w;
+  }
+  var acc=new Float32Array(N*3), usato=new Uint8Array(nL+1);
+  for(i=0;i<N;i++){ usato[idx[i]]=1; usato[idx[i]+1]=1; }
+  for(var L=0;L<nL;L++){
+    if(!usato[L]) continue;
+    var ld=L===0?am:sfocaDati(ac,W,H,Rv[L]*k);
+    for(i=0;i<N;i++){
+      var q=idx[i]===L?1-wt[i]:(idx[i]+1===L?wt[i]:0); if(q===0) continue;
+      acc[3*i]+=q*ld[4*i]; acc[3*i+1]+=q*ld[4*i+1]; acc[3*i+2]+=q*ld[4*i+2];
+    }
+  }
+  /* 3) bloom ambrato: luci sopra 190, sfocate 30 px, aggiunte in screen (1; 0,7; 0,4) */
+  var bp=new Uint8ClampedArray(N*4);
+  for(i=0;i<N;i++){ var lm=(acc[3*i]+acc[3*i+1]+acc[3*i+2])/3, s=(lm-190)/65; s=s<0?0:(s>1?1:s); bp[4*i]=acc[3*i]*s; bp[4*i+1]=acc[3*i+1]*s; bp[4*i+2]=acc[3*i+2]*s; bp[4*i+3]=255; }
+  var G=sfocaDati(dalDati(bp,W,H),W,H,30*k);
+  /* 5) vignettatura leggera (35% di 0,86), centrata sull'oggetto */
+  var A0=0.86*0.35, U0=0.07033158771546552, PW=2.1454640922606045, AV=0.14476953980306437;
+  function lato(dv,ue,A){ var g=Math.pow(ue/0.5,0.35), den=ue-U0; if(Math.abs(den)<1e-9) den=1e-9; var t=(dv-U0)/den; t=t<0?0:(t>1?1:t); return Math.min(0.95,A*g)*Math.pow(t,PW); }
+  var ax=new Float32Array(W), ay=new Float32Array(H);
+  for(xx=0;xx<W;xx++){ var u=(xx+0.5)/W; ax[xx]=u<xo?lato(xo-u,xo,A0):lato(u-xo,1-xo,A0); }
+  for(y=0;y<H;y++){ var vv=(y+0.5)/H; ay[y]=vv<yo?lato((yo-vv)*H/W,yo*H/W,AV):lato((vv-yo)*H/W,(1-yo)*H/W,AV); }
+  var out=new Uint8ClampedArray(N*4);
+  for(y=0;y<H;y++) for(xx=0;xx<W;xx++){
+    i=y*W+xx; var al=1-(1-ax[xx])*(1-ay[y]), ch=[10,14,20], tint=[1,0.7,0.4], vel=[255,170,80];
+    for(c=0;c<3;c++){
+      var gl=Math.min(255,2.2*G[4*i+c])*tint[c], p=255-(255-acc[3*i+c])*(255-gl)/255;   /* bloom */
+      p=255-(255-p)*(255-0.19*vel[c])/255;                                              /* velo */
+      p=p*(1-al)+ch[c]*al; out[4*i+c]=Math.floor(p<0?0:(p>255?255:p));                  /* vignettatura */
+    }
+    out[4*i+3]=255;
+  }
+  return dalDati(out,W,H);
+}
 async function renderPOV(blob,loc){
   var im=await blobImg(blob), W=1600, H=Math.round(W*im.naturalHeight/im.naturalWidth);
   var src=canvas(W,H); src.getContext('2d').drawImage(im,0,0,W,H);
@@ -231,37 +299,9 @@ async function renderPOV(blob,loc){
   var base=canvas(W,OH), bg=base.getContext('2d'); bg.drawImage(src,0,-y0);
   if(!m) return {canvas:base,esito:'foto non toccata'};
   var mk=canvas(W,OH); mk.getContext('2d').drawImage(m.mc,0,-y0);
-  var cx=m.info.cx, ocy=m.info.cy-y0, R0=0.6*Math.max(m.info.bw,m.info.bh), D=Math.hypot(W,OH);
-  var out=canvas(W,OH), g=out.getContext('2d'); g.drawImage(base,0,0);
-  /* 1) fuoco selettivo: sfumatura progressiva con la distanza dall'oggetto */
-  [[3,0.0,0.45],[8,0.15,0.6],[16,0.3,0.85],[28,0.45,1.0]].forEach(function(l){
-    var bl=pad(base,W,OH,l[0]*3,'blur('+l[0]+'px)'), gr=bl.getContext('2d');
-    gr.globalCompositeOperation='destination-in';
-    var rg=gr.createRadialGradient(cx,ocy,R0,cx,ocy,R0+l[2]*D);
-    rg.addColorStop(0,'rgba(0,0,0,0)'); rg.addColorStop(l[1]/l[2]>0.999?0.99:Math.min(0.99,l[1]),'rgba(0,0,0,0)'); rg.addColorStop(1,'rgba(0,0,0,1)');
-    gr.fillStyle=rg; gr.fillRect(0,0,W,OH); g.drawImage(bl,0,0);
-  });
-  var nitido=canvas(W,OH), ng=nitido.getContext('2d'); ng.drawImage(base,0,0);
-  ng.globalCompositeOperation='destination-in'; ng.filter='blur(4px)'; ng.drawImage(mk,0,0);
-  g.drawImage(nitido,0,0);
-  /* 2) luce: grading caldo adattivo, parte dall'oggetto e cresce verso i bordi + bagliore */
-  var rx=Math.max(0,cx-m.info.bw*0.75), ry=Math.max(0,ocy-m.info.bh*0.75), rw=Math.min(W-rx,m.info.bw*1.5), rh=Math.min(OH-ry,m.info.bh*1.5);
-  var sm=canvas(16,16), sg=sm.getContext('2d'); sg.drawImage(base,rx,ry,Math.max(1,rw),Math.max(1,rh),0,0,16,16);
-  var sd=sg.getImageData(0,0,16,16).data, mr=0,mb=0; for(var i=0;i<sd.length;i+=4){mr+=sd[i];mb+=sd[i+2]}
-  var caldo=(mr+1)/(mb+1), s=caldo>=1.3?0.25:(caldo<=0.95?1:1-(caldo-0.95)/0.35*0.75);
-  g.save(); g.globalCompositeOperation='soft-light';
-  var tg=g.createRadialGradient(cx,ocy,R0*0.5,cx,ocy,D*0.6);
-  tg.addColorStop(0,'rgba(255,176,90,'+(0.12+0.18*s).toFixed(3)+')'); tg.addColorStop(1,'rgba(255,150,60,'+(0.30+0.32*s).toFixed(3)+')');
-  g.fillStyle=tg; g.fillRect(0,0,W,OH); g.restore();
-  g.save(); g.globalCompositeOperation='screen'; g.fillStyle='rgba(255,190,110,'+(0.05*s).toFixed(3)+')'; g.fillRect(0,0,W,OH); g.restore();
-  var bp=canvas(W,OH); var bpg=bp.getContext('2d'); bpg.filter='brightness(0.85) contrast(2.2)'; bpg.drawImage(out,0,0);
-  [[6,0.16],[18,0.16],[48,0.16]].forEach(function(b){ var c=pad(bp,W,OH,b[0]*3,'blur('+b[0]+'px)'); g.save(); g.globalCompositeOperation='screen'; g.globalAlpha=b[1]*1.5; g.drawImage(c,0,0); g.restore(); });
-  /* 3) vignettatura, più forte ai lati, penombra morbida */
-  g.save(); g.translate(W/2,OH/2); g.scale(1.45,1);
-  var vg=g.createRadialGradient(0,0,OH*0.35,0,0,OH*1.05);
-  vg.addColorStop(0,'rgba(10,14,20,0)'); vg.addColorStop(1,'rgba(10,14,20,0.58)');
-  g.fillStyle=vg; g.fillRect(-W,-OH,2*W,2*OH); g.restore();
-  return {canvas:out,esito:m.info.tipo,caldo:+caldo.toFixed(2),obj:{W:W,H:OH,cx:cx,cy:ocy,bw:m.info.bw,bh:m.info.bh,mask:mk}};
+  var cx=m.info.cx, ocy=m.info.cy-y0;
+  var out=pov16(base,W,OH,cx/W,ocy/OH);
+  return {canvas:out,esito:m.info.tipo,obj:{W:W,H:OH,cx:cx,cy:ocy,bw:m.info.bw,bh:m.info.bh,mask:mk}};
 }
 function canvasBlob(c){return new Promise(function(res){c.toBlob(function(b){res(b)},'image/jpeg',0.92)})}
 
@@ -439,14 +479,18 @@ function mkLayers(parent,rito){
   var im=parent.querySelector('img'), L={};
   if(rito){ im.src='bolla-on-base.png'; im.className='bb'; }
   else { im.src='bolla-base.png'; im.className='off'; }
-  var set=rito?[['lu1','bolla-on-luce1.png','hl'],['lu2','bolla-on-luce2.png','hl']]:[['lu1','bolla-luce1.png','off'],['lu2','bolla-luce2.png','off'],['ob','bolla-on-base.png','on bb'],['o1','bolla-on-luce1.png','on hl'],['o2','bolla-on-luce2.png','on hl']];
+  var set=rito?[['lu1','bolla-on-luce1-big.png','hl'],['lp1','bolla-on-luce1-s1.png','hl'],['lp2','bolla-on-luce1-s2.png','hl'],['lp3','bolla-on-luce1-s3.png','hl'],['lp4','bolla-on-luce1-s4.png','hl'],['lu2','bolla-on-luce2.png','hl']]:[['lu1','bolla-luce1.png','off'],['lu2','bolla-luce2.png','off'],['ob','bolla-on-base.png','on bb'],['o1','bolla-on-luce1.png','on hl'],['o2','bolla-on-luce2.png','on hl']];
   set.forEach(function(p){ var d=document.createElement('img'); d.src=p[1]; d.alt=''; if(p[2]) d.className=p[2]; parent.appendChild(d); L[p[0]]=d; });
   return L;
 }
 /* i riflessi si avvicinano al bordo quando la bolla si espande (ph 0..1) */
-function riflessi(L,ph){
+/* i 4 pallini piccoli si muovono per conto loro: ampiezza, ritardo e piccola rotazione diversi dal pallino grande */
+var PAL=[{a:.20,d:.7,r:3.0},{a:.11,d:-.6,r:-2.4},{a:.25,d:1.2,r:2.0},{a:.14,d:-1.0,r:-3.2}];
+function riflessi(L,ph,c){
   var a='scale('+(1+0.15*ph).toFixed(4)+')', b='scale('+(1+0.085*ph).toFixed(4)+')';
   L.lu1.style.transform=a; L.lu2.style.transform=b;
+  if(L.lp1){ for(var i=0;i<4;i++){ var P=PAL[i], pi=(c==null)?0:0.5-0.5*Math.cos(2*Math.PI*(c-P.d)/11);
+    L['lp'+(i+1)].style.transform='rotate('+(P.r*pi).toFixed(3)+'deg) scale('+(1+P.a*pi).toFixed(4)+')'; } }
   if(L.o1){ L.o1.style.transform=a; L.o2.style.transform=b; }
 }
 /* ================= bolla del menu: accesa = luci e ombre vive ================= */
@@ -462,7 +506,7 @@ var BM=$('#bolla'), LM=mkLayers(BM);
 /* ================= il rito completo (3.1 – 3.7) ================= */
 var css2=document.createElement('style');
 css2.textContent=[
-'#rito img.bb{filter:brightness(.55)}',
+'#rito img.bb{filter:brightness(.5) saturate(.4)}',
 '#rito{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}',
 '#rito img{-webkit-user-drag:none;user-select:none;pointer-events:none}',
 '#rito .rev{opacity:0}',
@@ -498,8 +542,9 @@ var SIGILLO_TXT=['È fatta. Sei già qui.','Il traguardo è già dietro di te.',
 var NOMI_AUDIO=['accoglienza','clip01','clip02','clip07','clip08','clip13','clip14','file2','file3a','file3b','file4'];
 
 /* vibrazione fissa e continua: un solo schema lungo (Chrome limita ogni impulso a ~10 s e lo schema a 99 voci) */
-function vibraStart(){ try{ if(window.KairosNative){ KairosNative.vibra(600000); LOG('vibrazione nativa'); return; } if(navigator.vibrate){ var p=[]; for(var i=0;i<49;i++){p.push(9800,25)} var ok=navigator.vibrate(p); LOG('vibrazione '+(ok?'accettata':'RIFIUTATA dal browser')); } else LOG('vibrazione non supportata'); }catch(e){ LOG('vibrazione errore: '+e.message); } }
-function vibraStop(){ try{ if(window.KairosNative){ KairosNative.vibraStop(); return; } if(navigator.vibrate) navigator.vibrate(0); }catch(e){} }
+var vibT=null;
+function vibraStart(){ try{ if(window.KairosNative){ clearInterval(vibT); KairosNative.vibra(9000); vibT=setInterval(function(){ try{ KairosNative.vibra(9000) }catch(e){} },8500); LOG('vibrazione nativa (rinnovata ogni 8,5 s)'); return; } if(navigator.vibrate){ var p=[]; for(var i=0;i<49;i++){p.push(9800,25)} var ok=navigator.vibrate(p); LOG('vibrazione '+(ok?'accettata':'RIFIUTATA dal browser')); } else LOG('vibrazione non supportata'); }catch(e){ LOG('vibrazione errore: '+e.message); } }
+function vibraStop(){ try{ clearInterval(vibT); vibT=null; if(window.KairosNative){ KairosNative.vibraStop(); return; } if(navigator.vibrate) navigator.vibrate(0); }catch(e){} }
 function suona(buf,when,gain){ var s=S.ctx.createBufferSource(); s.buffer=buf; var g=S.ctx.createGain(); g.gain.value=gain||0.9; s.connect(g); g.connect(S.ctx.destination); s.start(when); S.srcs.push(s); return s; }
 
 async function avvia(){
@@ -540,12 +585,12 @@ function ciclo(){
   var k=cl01(t/12), bgc='rgb('+mix(20,0,k)+','+mix(33,0,k)+','+mix(48,0,k)+')'; rito.style.background=bgc;
   if(bgc!==s.lastbg){ s.lastbg=bgc; var tc=document.querySelector('meta[name=theme-color]'); if(tc) tc.setAttribute('content','#'+[mix(20,0,k),mix(33,0,k),mix(48,0,k)].map(function(x){return ('0'+x.toString(16)).slice(-2)}).join('')); document.documentElement.style.background=bgc; document.body.style.background=bgc; try{ if(window.KairosNative) KairosNative.colore(mix(20,0,k),mix(33,0,k),mix(48,0,k)); }catch(e){} }
   /* bolla: 7 cicli da 11 s dal secondo 12; dissolvenza 89–92 */
-  var sc=1, op=1, ph=0, MAX=1.38;
-  if(t>=12 && t<89){ var c=(t-12)%11; ph=0.5-0.5*Math.cos(2*Math.PI*c/11); sc=1+(MAX-1)*ph; /* sinusoide pura: 5,5 s inspira, 5,5 s espira, svolte morbide in cima e in fondo */ }
+  var sc=1, op=1, ph=0, MAX=1.38, cc=null;
+  if(t>=12 && t<89){ var c=(t-12)%11; cc=c; ph=0.5-0.5*Math.cos(2*Math.PI*c/11); sc=1+(MAX-1)*ph; /* sinusoide pura: 5,5 s inspira, 5,5 s espira, svolte morbide in cima e in fondo */ }
   else if(t>=89){ op=Math.max(0,1-(t-89)/3); }
   var mp=0.006*Math.sin(t*2.1)+0.004*Math.sin(t*3.7+1);
   rb.style.transform='scale('+(sc*(1+mp)).toFixed(4)+')'; rb.style.opacity=op.toFixed(3);
-  riflessi(s.L,ph);
+  riflessi(s.L,ph,cc);
   /* rivelazione: dal secondo 93, appena immagine e frase sono pronte */
   if(t>=93 && !s.riv){
     if(prep.stato==='pronta'||t>=93+45||(prep.stato==='errore'&&t>=93+8)){ rivela(prep.stato==='pronta'); }
@@ -569,9 +614,9 @@ function ciclo(){
   if(s.sealed){
     rrev.style.opacity='0';
     var q=T-s.tSig, rs=$('#rsig'), ro=0;
-    if(q>=0) ro=q<3?q/3:(q<8?1:cl01(1-(q-8)/2));
+    if(q>=0) ro=q<4?q/4:(q<9?1:cl01(1-(q-9)/2));
     rs.style.opacity=ro.toFixed(3);
-    if(q>=10 && !s.fin){ s.fin=true; finisciSigillo(); }
+    if(q>=11 && !s.fin){ s.fin=true; finisciSigillo(); }
   }
 }
 
@@ -641,7 +686,7 @@ function sigilla(){
   var T=S.ctx.currentTime;
   S.srcs.forEach(function(s){ try{s.stop()}catch(e){} }); S.srcs=[];
   S.formula=scegliFormula(); $('#rsig').textContent=SIGILLO_TXT[S.formula];
-  S.tSig=T+1.25;                                      /* vuoto digitale 1,25 s, poi dissolvenza in ingresso 3 s */
+  S.tSig=T+1.25;                                      /* vuoto digitale 1,25 s, poi dissolvenza in ingresso 4 s */
   LOG('sigillo: formula '+(S.formula+1));
 }
 function finisciSigillo(){
@@ -690,8 +735,9 @@ var css3=document.createElement('style');
 css3.textContent=[
 
 '.voce.lucc{position:relative;overflow:hidden}',
-'.voce.lucc::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(45deg,rgba(255,255,255,0) 40%,rgba(230,240,248,.2) 50%,rgba(255,255,255,0) 60%);background-size:300% 100%;background-position:150% 0;animation:lucc 8.5s linear infinite}',
-'@keyframes lucc{0%{background-position:150% 0}20%{background-position:-50% 0}100%{background-position:-50% 0}}',
+'.voce.lucc::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(45deg,rgba(255,255,255,0) 40%,rgba(230,240,248,.2) 50%,rgba(255,255,255,0) 60%);background-size:300% 100%;background-position:150% 0;animation:luccV 4.5s linear infinite}',
+'@keyframes luccV{0%{background-position:150% 0}38%{background-position:-50% 0}100%{background-position:-50% 0}}',
+'.voce.spenta{opacity:.3;pointer-events:none}','.menu .voce{transition:opacity 1.2s ease}',
 '#rz{position:relative;display:flex;align-items:center;justify-content:center}',
 '#rz .fm{padding:0 30px;max-width:380px;text-align:center;font-family:Lexend,Poppins,sans-serif;font-size:20px;line-height:1.55;font-weight:300;color:rgba(227,233,239,.9);pointer-events:none}',
 '.sig #mio .centro{display:none}',
@@ -951,6 +997,7 @@ function applicaCiclo(){
   menu.appendChild(bf); menu.appendChild(bs);
   bf.classList.toggle('lucc',!CICLO.fidati);                       /* fase 1: Luccichio su «Fidati di me» */
   bs.classList.toggle('lucc',CICLO.fidati && !CICLO.sveglia);      /* fase 2: passa a «Sveglia + Soglia del Sonno» */
+  bs.classList.toggle('spenta',!CICLO.fidati); if(!CICLO.fidati) bs.setAttribute('aria-disabled','true');   /* visibile ma spenta finché non si è letto «Fidati di me» */
   if(CICLO.frase){ var d=document.createElement('div'); d.className='fm'; d.textContent=CICLO.frase; rz.appendChild(d); rz.removeAttribute('aria-hidden'); }
 }
 document.addEventListener('click',function(e){
