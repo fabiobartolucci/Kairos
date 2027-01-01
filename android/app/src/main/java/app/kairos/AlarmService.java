@@ -39,6 +39,7 @@ public class AlarmService extends Service {
     private final Handler h = new Handler(Looper.getMainLooper());
     private long t0;
     private int idx, n;
+    private boolean rin = true, aum = true;
     private PowerManager.WakeLock wl;
     private BroadcastReceiver scr;
 
@@ -47,7 +48,7 @@ public class AlarmService extends Service {
         public void run() {
             if (mp == null) return;
             float sec = (SystemClock.elapsedRealtime() - t0) / 1000f;
-            float base = BASE[Math.max(0, Math.min(3, n))];
+            float base = aum ? BASE[Math.max(0, Math.min(3, n))] : 0f;
             float v = base + (1f - base) * Math.min(1f, sec / 15f);
             try { mp.setVolume(v, v); } catch (Throwable e) { }
             if (sec < 16f) h.postDelayed(this, 200);
@@ -64,6 +65,7 @@ public class AlarmService extends Service {
             if (suona) return START_NOT_STICKY;
             idx = in.getIntExtra("i", 0);
             n = in.getIntExtra("n", 0);
+            leggiOpzioni();
             inizia();
         } else if (A_RINVIA.equals(a)) {
             rinvia();
@@ -75,6 +77,16 @@ public class AlarmService extends Service {
             stopSelf();
         }
         return START_NOT_STICKY;
+    }
+
+    private void leggiOpzioni() {
+        rin = true; aum = true;
+        try {
+            JSONArray arr = Programma.leggiSveglie(this);
+            JSONObject o = arr == null ? null : arr.optJSONObject(idx);
+            if (o != null) { rin = o.optBoolean("rin", true); aum = o.optBoolean("aum", true); }
+        } catch (Throwable e) { }
+        if (!rin) n = 0;
     }
 
     private String orario() {
@@ -90,12 +102,13 @@ public class AlarmService extends Service {
     private void inizia() {
         suona = true;
         t0 = SystemClock.elapsedRealtime();
+        Store.log(this, "servizio sveglia avviato (sveglia " + (idx + 1) + ", rinvio " + n + ", rinvia " + (rin ? "sì" : "no") + ", aumento " + (aum ? "sì" : "no") + ")");
         String hhmm = orario();
         Notification nt = notifica(hhmm);
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(ID, nt, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
             else startForeground(ID, nt);
-        } catch (Throwable e) { }
+        } catch (Throwable e) { Store.log(this, "ERRORE notifica/foreground: " + e); }
         try {
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
             wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kairos:sveglia");
@@ -103,8 +116,9 @@ public class AlarmService extends Service {
         } catch (Throwable e) { }
         /* apre la schermata del Risveglio anche se il telefono è in uso o bloccato */
         try {
-            if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) startActivity(intentAttivita(hhmm));
-        } catch (Throwable e) { }
+            if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) { startActivity(intentAttivita(hhmm)); Store.log(this, "schermata Risveglio aperta"); }
+            else Store.log(this, "schermata Risveglio non aperta direttamente (manca 'sopra altre app'): resta la notifica a schermo intero");
+        } catch (Throwable e) { Store.log(this, "ERRORE apertura schermata: " + e); }
         suonaAudio();
         vibra();
         /* tasto laterale: spegnere lo schermo durante la sveglia = rinvio */
@@ -114,7 +128,7 @@ public class AlarmService extends Service {
                 if (suona && SystemClock.elapsedRealtime() - t0 > 1500) rinvia();
             }
         };
-        try { ContextCompat.registerReceiver(this, scr, new IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED); } catch (Throwable e) { }
+        if (rin) try { ContextCompat.registerReceiver(this, scr, new IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED); } catch (Throwable e) { }
     }
 
     private Intent intentAttivita(String hhmm) {
@@ -123,6 +137,7 @@ public class AlarmService extends Service {
         ai.putExtra("i", idx);
         ai.putExtra("n", n);
         ai.putExtra("hhmm", hhmm);
+        ai.putExtra("rin", rin);
         return ai;
     }
 
@@ -163,12 +178,13 @@ public class AlarmService extends Service {
             mp.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
             fd.close();
             mp.setLooping(true);
-            float b = BASE[Math.max(0, Math.min(3, n))];
+            float b = aum ? BASE[Math.max(0, Math.min(3, n))] : 0f;
             mp.setVolume(b, b);
             mp.prepare();
             mp.start();
             h.post(rampa);
-        } catch (Throwable e) { }
+            Store.log(this, "audio avviato (" + tema + ", volume di partenza " + Math.round(b * 100) + "%)");
+        } catch (Throwable e) { Store.log(this, "ERRORE audio: " + e); }
     }
 
     /** Vibrazione continua e leggerissima all'inizio, sempre più incalzante: segue il crescendo del volume. */
@@ -199,7 +215,7 @@ public class AlarmService extends Service {
     }
 
     private void rinvia() {
-        if (!suona) return;
+        if (!suona || !rin) return;
         if (n >= 3) return;
         int i = idx, nn = n + 1;
         ferma();

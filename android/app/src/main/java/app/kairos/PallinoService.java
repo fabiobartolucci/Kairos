@@ -1,6 +1,14 @@
 package app.kairos;
 
 import android.animation.ObjectAnimator;
+import android.app.AppOpsManager;
+import android.app.usage.UsageEvents;
+import android.app.usage.UsageStatsManager;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
 import android.animation.PropertyValuesHolder;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -40,6 +48,64 @@ public class PallinoService extends Service {
     private WindowManager.LayoutParams lp, nlp;
     private ObjectAnimator resp;
     private int size, schermoW, schermoH;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private String primoPiano = null, launcher = null;
+    private long ultimaQuery = 0;
+    private boolean visibile = true;
+
+    /** Il permesso "Accesso ai dati di utilizzo" serve per sapere quale app è davanti. */
+    static boolean usoOk(Context c) {
+        try {
+            AppOpsManager ao = (AppOpsManager) c.getSystemService(Context.APP_OPS_SERVICE);
+            int m = ao.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), c.getPackageName());
+            return m == AppOpsManager.MODE_ALLOWED;
+        } catch (Throwable e) { return false; }
+    }
+
+    private String trovaLauncher() {
+        try {
+            Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+            ResolveInfo ri = getPackageManager().resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY);
+            return ri == null || ri.activityInfo == null ? null : ri.activityInfo.packageName;
+        } catch (Throwable e) { return null; }
+    }
+
+    private final Runnable controllo = new Runnable() {
+        @Override
+        public void run() {
+            try { aggiornaVisibilita(); } catch (Throwable e) { }
+            h.postDelayed(this, 500);
+        }
+    };
+
+    /** Il pallino vive solo sulla Home del telefono: si nasconde in Kairos e in ogni altra app. */
+    private void aggiornaVisibilita() {
+        if (pal == null) return;
+        boolean v = false;
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        boolean acceso = pm == null || pm.isInteractive();
+        if (acceso && usoOk(this)) {
+            if (launcher == null) launcher = trovaLauncher();
+            UsageStatsManager us = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
+            long now = System.currentTimeMillis();
+            long da = ultimaQuery == 0 ? now - 3L * 3600000L : ultimaQuery - 1500;
+            UsageEvents ev = us.queryEvents(da, now);
+            UsageEvents.Event e = new UsageEvents.Event();
+            while (ev != null && ev.hasNextEvent()) {
+                ev.getNextEvent(e);
+                int t = e.getEventType();
+                if (t == UsageEvents.Event.MOVE_TO_FOREGROUND) primoPiano = e.getPackageName();
+            }
+            ultimaQuery = now;
+            v = launcher != null && launcher.equals(primoPiano);
+        }
+        if (v != visibile) {
+            visibile = v;
+            pal.setVisibility(v ? View.VISIBLE : View.GONE);
+            if (nuv != null) nuv.setVisibility(v ? View.VISIBLE : View.GONE);
+            try { if (resp != null) { if (v) resp.resume(); else resp.pause(); } } catch (Throwable x) { }
+        }
+    }
 
     @Override
     public IBinder onBind(Intent i) { return null; }
@@ -48,19 +114,15 @@ public class PallinoService extends Service {
 
     @Override
     public int onStartCommand(Intent in, int flags, int startId) {
-        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel ch = new NotificationChannel("kairos_servizio", "Kairos", NotificationManager.IMPORTANCE_LOW);
-            ch.setSound(null, null);
-            ch.enableVibration(false);
-            nm.createNotificationChannel(ch);
-        }
+        Store.canaleServizio(this);
         int f = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
         PendingIntent apri = PendingIntent.getActivity(this, 5, new Intent(this, MainActivity.class), f);
-        Notification nt = new NotificationCompat.Builder(this, "kairos_servizio")
+        Notification nt = new NotificationCompat.Builder(this, Store.CANALE)
                 .setSmallIcon(android.R.drawable.ic_menu_info_details)
                 .setContentTitle("Kairos è con te")
                 .setPriority(NotificationCompat.PRIORITY_MIN)
+                .setBadgeIconType(NotificationCompat.BADGE_ICON_NONE)
+                .setVisibility(NotificationCompat.VISIBILITY_SECRET)
                 .setOngoing(true)
                 .setContentIntent(apri)
                 .build();
@@ -70,7 +132,7 @@ public class PallinoService extends Service {
         } catch (Throwable e) { }
         boolean permesso = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this);
         if (!permesso) { stopSelf(); return START_NOT_STICKY; }
-        if (pal == null) crea();
+        if (pal == null) { crea(); h.removeCallbacks(controllo); h.post(controllo); }
         return START_STICKY;
     }
 
@@ -99,11 +161,13 @@ public class PallinoService extends Service {
             lp.x = sp.getInt("pallino_x", schermoW - size - dp(22));
             lp.y = sp.getInt("pallino_y", (int) (schermoH * 0.62f));
             limita();
+            pal.setVisibility(View.GONE);
+            visibile = false;
             wm.addView(pal, lp);
 
             resp = ObjectAnimator.ofPropertyValuesHolder(pal,
-                    PropertyValuesHolder.ofFloat("scaleX", 1f, 1.045f),
-                    PropertyValuesHolder.ofFloat("scaleY", 1f, 1.045f),
+                    PropertyValuesHolder.ofFloat("scaleX", 0.94f, 0.98f),
+                    PropertyValuesHolder.ofFloat("scaleY", 0.94f, 0.98f),
                     PropertyValuesHolder.ofFloat("alpha", 0.9f, 1f));
             resp.setDuration(3500);
             resp.setRepeatCount(ObjectAnimator.INFINITE);
@@ -174,6 +238,7 @@ public class PallinoService extends Service {
                     PixelFormat.TRANSLUCENT);
             nlp.gravity = Gravity.TOP | Gravity.START;
             posNuvoletta();
+            nuv.setVisibility(visibile ? View.VISIBLE : View.GONE);
             wm.addView(nuv, nlp);
         } catch (Throwable e) { nuv = null; }
     }
@@ -201,6 +266,7 @@ public class PallinoService extends Service {
 
     @Override
     public void onDestroy() {
+        h.removeCallbacksAndMessages(null);
         try { if (resp != null) resp.cancel(); } catch (Throwable e) { }
         togliNuvoletta(false);
         try { if (pal != null && wm != null) wm.removeView(pal); } catch (Throwable e) { }

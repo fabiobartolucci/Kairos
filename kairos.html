@@ -169,12 +169,17 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   background:radial-gradient(circle at 50% 47%,rgba(121,225,251,.85) 0%,rgba(121,225,251,.35) 30%,rgba(121,225,251,0) 62%)}
 .conf{display:block}
 .segni{position:absolute;left:34px;right:34px;top:calc(50% + 184px);display:flex;flex-wrap:wrap;gap:10px}
-.segni i{display:block;width:8px;height:8px;border-radius:50%;background:rgba(227,233,239,.32)}
+.segni{gap:14px 12px}
+.segni .cf{display:flex;flex-direction:column;align-items:center;gap:3px}
+.segni .cf svg{display:block;width:40px;height:26px;fill:none;stroke:rgba(227,233,239,.62);stroke-width:1.1;stroke-linecap:round}
+.segni .cf span{font-size:8px;letter-spacing:.3px;color:rgba(227,233,239,.38);font-weight:300;min-height:10px}
 @media (max-height:700px){.segni{top:calc(50% + 176px)}}
 
 /* --- v3: galleria con foto vere --- */
 .slot{position:relative;overflow:hidden;padding:0}
 .slot img.th{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px}
+body.sig .slot .x{display:none}
+#galleria .st{font-size:13px;font-weight:400;opacity:1;color:rgba(227,233,239,.7);letter-spacing:.4px}
 .slot .x{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;line-height:1;font-weight:400;color:var(--bianco);background:rgba(10,15,22,.72)}
 .slot.pieno{border-style:solid;border-color:rgba(227,233,239,.28)}
 .sheet{width:100%;max-width:330px;background:#17263a;border:1px solid rgba(227,233,239,.14);border-radius:18px;overflow:hidden}
@@ -219,7 +224,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
     </div>
     <nav class="menu"><button class="voce" data-go="mio">Il mio Kairos</button></nav>
     <div class="rz" id="rz" aria-hidden="true"></div>
-    <div class="microfooter"><span>Chi è Kairos •</span> <span>Hai bisogno di aiuto? •</span> <span>Ripristina acquisti •</span> <span>Privacy Policy •</span> <span id="ver">Kairos V 1.25</span></div>
+    <div class="microfooter"><span>Chi è Kairos •</span> <span>Hai bisogno di aiuto? •</span> <span>Ripristina acquisti •</span> <span>Privacy Policy •</span> <span id="ver">Kairos V 1.26</span></div>
   </section>
 
   <section class="page" id="mio">
@@ -331,7 +336,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   var ta=$('#ta'), obiettivo="";
   try{obiettivo=localStorage.getItem('kairos_obiettivo')||""}catch(e){}
   ta.value=obiettivo;
-  var nAudio=0, foto={};            /* foto[id] = {blob,url} */
+  var nAudio=0, audioTs=[], foto={};            /* foto[id] = {blob,url} */
   var REQ=['o0','o1','a0','b0'];
   var lancioLetto=false, lancioMem=false; try{lancioMem=localStorage.getItem('kairos_lancio')==='1'}catch(x){}
 
@@ -449,7 +454,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
         recording=false; mic.classList.remove('rec'); fermaLivello();
         if(keep && dur>=700 && chunks.length){
           addAudio({blob:new Blob(chunks,{type:rec.mimeType||mime||'audio/webm'}),ts:Date.now(),dur:dur});
-          nAudio++; drawSegni();
+          nAudio++; audioTs.push(Date.now()); drawSegni();
         }
         chunks=[];
       };
@@ -491,9 +496,17 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   mic.addEventListener('pointerup',function(e){ if(e.pointerType==='touch') return; inside=dentroXY(e.clientX,e.clientY); rilascia(true) });
   mic.addEventListener('pointercancel',function(e){ if(e.pointerType==='touch') return; rilascia(false) });
   mic.addEventListener('contextmenu',function(e){e.preventDefault()});
+  var MESI=['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
+  function dataBreve(ts){ if(!ts) return ''; var d=new Date(ts); return d.getDate()+' '+MESI[d.getMonth()]; }
   function drawSegni(){
     var c=$('#segni'); c.innerHTML='';
-    for(var i=0;i<nAudio;i++){c.appendChild(document.createElement('i'))}
+    for(var i=0;i<nAudio;i++){
+      var bars='',k=i+2;
+      for(var j=0;j<6;j++){ var x=13+j*3.6, h=2+Math.abs(Math.sin((j+1)*k*0.9))*8; bars+='M'+x.toFixed(1)+' '+(13-h/2).toFixed(1)+'v'+h.toFixed(1); }
+      var e=document.createElement('div'); e.className='cf';
+      e.innerHTML='<svg viewBox="0 0 40 26"><rect x="2" y="3" width="36" height="20" rx="10"/><path d="'+bars+'"/></svg><span>'+dataBreve(audioTs[i])+'</span>';
+      c.appendChild(e);
+    }
   }
 
   /* ---------- La tua galleria ---------- */
@@ -645,7 +658,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
     Object.keys(foto).forEach(function(k){ togli(k) });
     mem.audio=[]; mem.foto={};
     if(db){ tx('audio','readwrite',function(st){st.clear()}); tx('foto','readwrite',function(st){st.clear()}); }
-    nAudio=0; drawSegni();
+    nAudio=0; audioTs=[]; drawSegni();
     obiettivo=''; ta.value=''; try{localStorage.removeItem('kairos_obiettivo')}catch(x){}
     lancioLetto=false; lancioMem=false; try{localStorage.removeItem('kairos_lancio')}catch(x){} tuttoPronto=false; refreshReq();
     toast('Esperienza rigenerata.');
@@ -653,7 +666,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 
   function doResetParti(p){
     if(p.foto){ INQ={}; salvaInq(); Object.keys(foto).forEach(function(k){ togli(k) }); mem.foto={}; if(db) tx('foto','readwrite',function(st){st.clear()}); }
-    if(p.audio){ mem.audio=[]; if(db) tx('audio','readwrite',function(st){st.clear()}); nAudio=0; drawSegni(); }
+    if(p.audio){ mem.audio=[]; if(db) tx('audio','readwrite',function(st){st.clear()}); nAudio=0; audioTs=[]; drawSegni(); }
     if(p.obiettivo){ obiettivo=''; ta.value=''; try{localStorage.removeItem('kairos_obiettivo')}catch(x){} }
     if(p.bolla){ lancioLetto=false; lancioMem=false; try{localStorage.removeItem('kairos_lancio')}catch(x){} }
     tuttoPronto=false; refreshReq(); toast('Fatto.');
@@ -676,7 +689,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   /* ---------- caricamento iniziale ---------- */
   function init(){
     return openDB().then(function(d){db=d;return Promise.all([getAll('audio'),getAll('foto')])}).then(function(r){
-      nAudio=r[0].length; drawSegni();
+      nAudio=r[0].length; audioTs=r[0].map(function(a){return a&&a.ts}); drawSegni();
       r[1].forEach(function(o){
         if(o&&o.k&&o.v){mem.foto[o.k]=o.v;foto[o.k]={blob:o.v,url:URL.createObjectURL(o.v)};disegna(o.k)}
       });
@@ -708,7 +721,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   
 })();
 </script>
-<script src="giornozero.js?v=1.25"></script>
+<script src="giornozero.js?v=1.26"></script>
 
 </body>
 </html>

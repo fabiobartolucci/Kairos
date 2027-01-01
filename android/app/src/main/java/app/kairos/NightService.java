@@ -95,20 +95,19 @@ public class NightService extends Service {
         if (mp != null) return;
         if (tema == null || tema.length() == 0) tema = "treno";
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel ch = new NotificationChannel("kairos_servizio", "Kairos", NotificationManager.IMPORTANCE_LOW);
-            ch.setSound(null, null);
-            nm.createNotificationChannel(ch);
-        }
+        Store.canaleServizio(this);
         int f = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
         Intent st = new Intent(this, NightService.class);
         st.setAction(A_STOP);
         PendingIntent stop = PendingIntent.getService(this, 3, st, f);
         PendingIntent apri = PendingIntent.getActivity(this, 4, new Intent(this, MainActivity.class), f);
-        Notification nt = new NotificationCompat.Builder(this, "kairos_servizio")
+        Notification nt = new NotificationCompat.Builder(this, Store.CANALE)
                 .setSmallIcon(android.R.drawable.ic_lock_silent_mode_off)
                 .setContentTitle("Il tuo viaggio notturno")
                 .setContentText("Kairos")
+                .setPriority(NotificationCompat.PRIORITY_MIN)
+                .setBadgeIconType(NotificationCompat.BADGE_ICON_NONE)
+                .setVisibility(NotificationCompat.VISIBILITY_SECRET)
                 .setOngoing(true)
                 .setContentIntent(apri)
                 .addAction(0, "Stop", stop)

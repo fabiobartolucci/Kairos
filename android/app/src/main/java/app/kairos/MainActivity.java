@@ -37,7 +37,7 @@ import android.webkit.WebViewClient;
 public class MainActivity extends Activity {
     static final String HOST = "fabiobartolucci.github.io";
     static final String URL = "https://fabiobartolucci.github.io/Kairos/kairos.html";
-    static final int REQ_FILE = 11, REQ_MIC = 12, REQ_CAM = 13, REQ_PERM = 14, REQ_OVL = 15;
+    static final int REQ_FILE = 11, REQ_MIC = 12, REQ_CAM = 13, REQ_PERM = 14, REQ_OVL = 15, REQ_USO = 16;
 
     private WebView web;
     private ValueCallback<Uri[]> fileCb;
@@ -135,7 +135,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int code, int res, Intent data) {
-        if (code == REQ_OVL) { fineSequenza(); return; }
+        if (code == REQ_OVL) { passoUso(); return; }
+        if (code == REQ_USO) { fineSequenza(); return; }
         if (code == REQ_CAM && fileCb != null) {
             Uri u = camUri; camUri = null;
             fileCb.onReceiveValue(res == RESULT_OK && u != null ? new Uri[]{u} : null);
@@ -152,7 +153,7 @@ public class MainActivity extends Activity {
     boolean overlayOk() { return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this); }
 
     void avviaSequenzaPermessi() {
-        if (Store.p(this).getBoolean("perm_fatti", false)) return;
+        if (Store.p(this).getBoolean("perm_v2", false)) return;
         List<String> l = new ArrayList<String>();
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) l.add(Manifest.permission.RECORD_AUDIO);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) l.add("android.permission.POST_NOTIFICATIONS");
@@ -167,11 +168,26 @@ public class MainActivity extends Activity {
                 return;
             } catch (Throwable e) { }
         }
+        passoUso();
+    }
+
+    /** Terza schermata: "Accesso ai dati di utilizzo", per mostrare il pallino solo sulla Home. */
+    void passoUso() {
+        if (!PallinoService.usoOk(this)) {
+            try {
+                Intent i = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
+                if (Build.VERSION.SDK_INT >= 29) i.setData(Uri.parse("package:" + getPackageName()));
+                startActivityForResult(i, REQ_USO);
+                return;
+            } catch (Throwable e) {
+                try { startActivityForResult(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS), REQ_USO); return; } catch (Throwable e2) { }
+            }
+        }
         fineSequenza();
     }
 
     void fineSequenza() {
-        Store.p(this).edit().putBoolean("perm_fatti", true).apply();
+        Store.p(this).edit().putBoolean("perm_v2", true).apply();
         avviaPallinoSeServe();
     }
 
@@ -260,7 +276,20 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public String versione() { return "1.2"; }
+        public String versione() { return "1.3"; }
+
+        /* ----- diagnostica sveglie (pannello nascosto) ----- */
+        @JavascriptInterface
+        public String statoSveglie() { return Programma.stato(MainActivity.this); }
+
+        @JavascriptInterface
+        public void provaSveglia() { Programma.prova(MainActivity.this); }
+
+        @JavascriptInterface
+        public String logSveglie() { return Store.p(MainActivity.this).getString("log_sv", ""); }
+
+        @JavascriptInterface
+        public void logPulisci() { Store.p(MainActivity.this).edit().remove("log_sv").apply(); }
 
         /* ----- permessi alla prima apertura ----- */
         @JavascriptInterface

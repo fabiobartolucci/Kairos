@@ -27,6 +27,7 @@ public class AlarmActivity extends Activity {
     private TextView ora, suggerimento;
     private BroadcastReceiver fine;
     private int n;
+    private boolean rin = true;
 
     static class XView extends View {
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -133,9 +134,10 @@ public class AlarmActivity extends Activity {
 
     private void mostra(Intent in) {
         n = in.getIntExtra("n", 0);
+        rin = in.getBooleanExtra("rin", true);
         String t = in.getStringExtra("hhmm");
         ora.setText(t == null ? "" : t);
-        suggerimento.setText(n < 3
+        suggerimento.setText(!rin ? "Trascina la X verso l'alto per spegnere" : n < 3
                 ? "Tocca lo schermo o premi un tasto per rinviare di 5 minuti\nTrascina la X verso l'alto per spegnere"
                 : "Trascina la X verso l'alto per spegnere");
     }
@@ -148,7 +150,7 @@ public class AlarmActivity extends Activity {
     }
 
     private void rinvia() {
-        if (n >= 3) return;
+        if (!rin || n >= 3) return;
         Intent s = new Intent(this, AlarmService.class);
         s.setAction(AlarmService.A_RINVIA);
         try { startService(s); } catch (Throwable e) { }

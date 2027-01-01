@@ -16,7 +16,7 @@ import java.util.Calendar;
 
 /** Programmazione di sveglie, rinvii e cambio dello sfondo di blocco (funziona anche con l'app chiusa). */
 final class Programma {
-    static final int RC_SV = 100, RC_SNOOZE = 200, RC_SFONDO = 300;
+    static final int RC_SV = 100, RC_SNOOZE = 200, RC_PROVA = 250, RC_SFONDO = 300;
 
     static int flags() {
         return PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
@@ -81,9 +81,68 @@ final class Programma {
                 if (o == null || !o.optBoolean("on")) continue;
                 long t = prossimo(o.optInt("h"), o.optInt("m"), o.optJSONArray("g"), System.currentTimeMillis());
                 if (t < 0) continue;
-                am.setAlarmClock(new AlarmManager.AlarmClockInfo(t, mostra(c)), p);
+                arma(c, am, t, p, "sveglia " + (i + 1));
             }
-        } catch (Throwable e) { }
+        } catch (Throwable e) { Store.log(c, "ERRORE programmazione sveglie: " + e); }
+    }
+
+    /** Registra una sveglia esatta. Se il sistema la rifiuta lo scrive nel registro e ripiega su una sveglia meno precisa. */
+    static void arma(Context c, AlarmManager am, long t, PendingIntent p, String nome) {
+        String quando = new java.text.SimpleDateFormat("EEE dd/MM HH:mm:ss", java.util.Locale.ITALY).format(new java.util.Date(t));
+        try {
+            am.setAlarmClock(new AlarmManager.AlarmClockInfo(t, mostra(c)), p);
+            Store.log(c, nome + " registrata per " + quando);
+        } catch (Throwable e) {
+            Store.log(c, "RIFIUTATA " + nome + " (" + e.getClass().getSimpleName() + "): " + e.getMessage());
+            try {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, p);
+                Store.log(c, nome + ": ripiego su sveglia non esatta per " + quando);
+            } catch (Throwable e2) { Store.log(c, "ERRORE anche nel ripiego: " + e2); }
+        }
+    }
+
+    /** Sveglia di prova tra 10 secondi, con le impostazioni della prima sveglia. */
+    static void prova(Context c) {
+        try {
+            AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+            Intent in = new Intent(c, AlarmReceiver.class);
+            in.setAction("app.kairos.PROVA");
+            in.putExtra("i", 0);
+            in.putExtra("n", 0);
+            arma(c, am, System.currentTimeMillis() + 10000L, perRicevitore(c, RC_PROVA, in), "PROVA");
+        } catch (Throwable e) { Store.log(c, "ERRORE prova: " + e); }
+    }
+
+    /** Testo di stato per il pannello nascosto. */
+    static String stato(Context c) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+            sb.append("Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
+            if (Build.VERSION.SDK_INT >= 31) sb.append("Sveglie esatte consentite: ").append(am.canScheduleExactAlarms() ? "sì" : "NO").append("\n");
+            android.app.NotificationManager nm = (android.app.NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            sb.append("Notifiche: ").append(nm.areNotificationsEnabled() ? "sì" : "NO").append("\n");
+            if (Build.VERSION.SDK_INT >= 34) sb.append("Schermo intero da blocco: ").append(nm.canUseFullScreenIntent() ? "sì" : "NO").append("\n");
+            sb.append("Sopra altre app: ").append(Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(c) ? "sì" : "NO").append("\n");
+            android.os.PowerManager pm = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE);
+            if (Build.VERSION.SDK_INT >= 23) sb.append("Risparmio batteria escluso: ").append(pm.isIgnoringBatteryOptimizations(c.getPackageName()) ? "sì" : "no").append("\n");
+            JSONArray arr = leggiSveglie(c);
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("EEE dd/MM HH:mm", java.util.Locale.ITALY);
+            for (int i = 0; i < 3; i++) {
+                JSONObject o = arr == null ? null : arr.optJSONObject(i);
+                if (o == null) { sb.append("Sveglia ").append(i + 1).append(": nessun dato ricevuto dalla pagina\n"); continue; }
+                sb.append("Sveglia ").append(i + 1).append(": ").append(o.optBoolean("on") ? "accesa" : "spenta");
+                if (o.optBoolean("on")) {
+                    long t = prossimo(o.optInt("h"), o.optInt("m"), o.optJSONArray("g"), System.currentTimeMillis());
+                    sb.append(t < 0 ? ", nessun giorno scelto" : ", prossima " + f.format(new java.util.Date(t)));
+                }
+                sb.append(" | vib ").append(o.optBoolean("vib") ? "sì" : "no").append(", rinvia ").append(o.optBoolean("rin", true) ? "sì" : "no").append(", aumento ").append(o.optBoolean("aum", true) ? "sì" : "no").append("\n");
+            }
+            AlarmManager.AlarmClockInfo ai = am.getNextAlarmClock();
+            sb.append("Prossima sveglia nota al sistema: ").append(ai == null ? "nessuna" : f.format(new java.util.Date(ai.getTriggerTime()))).append("\n");
+            sb.append("Tema: ").append(Store.p(c).getString("tema", "treno"));
+        } catch (Throwable e) { sb.append("ERRORE: ").append(e); }
+        return sb.toString();
     }
 
     static Intent intRinvio(Context c, int i, int n) {
@@ -99,8 +158,8 @@ final class Programma {
         try {
             AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
             long t = System.currentTimeMillis() + 5 * 60 * 1000L;
-            am.setAlarmClock(new AlarmManager.AlarmClockInfo(t, mostra(c)), perRicevitore(c, RC_SNOOZE, intRinvio(c, i, n)));
-        } catch (Throwable e) { }
+            arma(c, am, t, perRicevitore(c, RC_SNOOZE, intRinvio(c, i, n)), "rinvio " + n);
+        } catch (Throwable e) { Store.log(c, "ERRORE rinvio: " + e); }
     }
 
     static void annullaRinvio(Context c) {
