@@ -867,7 +867,7 @@ async function cuffie(){
 }
 async function caricaTema(t,k){
   var key=TEMI[t]+'_'+k; if(NB[key]) return NB[key];
-  var r=await fetch('audio/'+key+'.m4a?v=1.29'); if(!r.ok) throw new Error('audio non trovato: '+key);
+  var r=await fetch('audio/'+key+'.m4a?v=1.30'); if(!r.ok) throw new Error('audio non trovato: '+key);
   var b=await AUD().decodeAudioData(await r.arrayBuffer()); NB[key]=b; return b;
 }
 function natStato(){ try{ return NAT?String(KairosNative.notteStato()):'idle'; }catch(e){ return 'idle'; } }
