@@ -443,7 +443,22 @@ $('#gbp').addEventListener('click',async function(){
     o.addEventListener('click',function(){ o.remove(); URL.revokeObjectURL(u); }); document.body.appendChild(o); bStato('anteprima mostrata'); }
   catch(e){ bStato('errore: '+e.message); }
 });
-$('#gbi').addEventListener('click',function(){ if(!window.KairosNative||!KairosNative.impostaBlocco){ bStato('serve l\'app (guscio nativo)'); return; } aggiornaBlocco(true); });
+async function rigeneraPOV(){ /* rifà l'immagine POV con il metodo attuale (la frase resta quella salvata) */
+  if(!G.key||!G.model) throw new Error('serve la chiave Gemini');
+  var foto=K.foto(), loc=await localizza(foto); if(!loc) throw new Error('oggetto-ancora non trovato');
+  var r=await renderPOV(foto[loc.slot].blob,loc.r);
+  var img=await canvasBlob(r.canvas), u=await idbGet('ultima'), fr=prep.frase||(u&&u.frase)||CICLO.frase||'';
+  prep.img=img; prep.obj=r.obj||null; if(!prep.frase) prep.frase=fr;
+  await idbPut('pov',{img:img});
+  try{ var mb=await new Promise(function(res){ r.obj.mask.toBlob(res,'image/png'); }); await idbPut('ultima',{k:cKey(),img:img,frase:fr,obj:{W:r.obj.W,H:r.obj.H,cx:r.obj.cx,cy:r.obj.cy,bw:r.obj.bw,bh:r.obj.bh},mask:mb}); }catch(e){}
+}
+$('#gbi').addEventListener('click',async function(){
+  if(!window.KairosNative||!KairosNative.impostaBlocco){ bStato('serve l\'app (guscio nativo)'); return; }
+  if(bloccoBusy) return;
+  try{ bStato('rigenero l\'immagine POV...'); await rigeneraPOV(); }
+  catch(e){ bStato('immagine POV non rigenerata: '+(e.message||e)+' (uso quella salvata)'); }
+  aggiornaBlocco(true);
+});
 $('#gsv').addEventListener('click',function(){ pan.classList.remove('open'); rvAvvia(0,0); });
 function aggiornaPannello(){
   var t='Pre-elaborazione: '+prep.stato+(prep.nota?(' — '+prep.nota):'')+(prep.stato==='errore'?(' — '+prep.err):'');
@@ -852,7 +867,7 @@ async function cuffie(){
 }
 async function caricaTema(t,k){
   var key=TEMI[t]+'_'+k; if(NB[key]) return NB[key];
-  var r=await fetch('audio/'+key+'.m4a?v=1.27'); if(!r.ok) throw new Error('audio non trovato: '+key);
+  var r=await fetch('audio/'+key+'.m4a?v=1.28'); if(!r.ok) throw new Error('audio non trovato: '+key);
   var b=await AUD().decodeAudioData(await r.arrayBuffer()); NB[key]=b; return b;
 }
 function natStato(){ try{ return NAT?String(KairosNative.notteStato()):'idle'; }catch(e){ return 'idle'; } }
