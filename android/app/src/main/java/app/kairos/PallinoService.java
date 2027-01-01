@@ -34,6 +34,9 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 import androidx.core.app.NotificationCompat;
@@ -44,6 +47,8 @@ public class PallinoService extends Service {
     static final int ID = 41;
     private WindowManager wm;
     private ImageView pal;
+    private FrameLayout raiz;      /* contenitore: porta implosione/emersione, il respiro resta su pal */
+    private long tacitoFinoA = 0;
     private TextView nuv;
     private WindowManager.LayoutParams lp, nlp;
     private ObjectAnimator resp;
@@ -80,7 +85,7 @@ public class PallinoService extends Service {
 
     /** Il pallino vive solo sulla Home del telefono: si nasconde in Kairos e in ogni altra app. */
     private void aggiornaVisibilita() {
-        if (pal == null) return;
+        if (pal == null || raiz == null) return;
         boolean v = false;
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         boolean acceso = pm == null || pm.isInteractive();
@@ -99,11 +104,38 @@ public class PallinoService extends Service {
             ultimaQuery = now;
             v = launcher != null && launcher.equals(primoPiano);
         }
-        if (v != visibile) {
-            visibile = v;
-            pal.setVisibility(v ? View.VISIBLE : View.GONE);
-            if (nuv != null) nuv.setVisibility(v ? View.VISIBLE : View.GONE);
-            try { if (resp != null) { if (v) resp.resume(); else resp.pause(); } } catch (Throwable x) { }
+        if (System.currentTimeMillis() < tacitoFinoA) v = false;
+        imposta(v);
+    }
+
+    /** Sparisce implodendo (0,5 s), riappare riemergendo piano (1 s). */
+    private void imposta(boolean v) {
+        if (raiz == null || v == visibile) return;
+        visibile = v;
+        if (nuv != null) nuv.setVisibility(v ? View.VISIBLE : View.GONE);
+        try {
+            raiz.animate().cancel();
+            if (v) {
+                raiz.setScaleX(0f); raiz.setScaleY(0f); raiz.setAlpha(0f);
+                raiz.setVisibility(View.VISIBLE);
+                try { if (resp != null) resp.resume(); } catch (Throwable x) { }
+                raiz.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(1000)
+                        .setInterpolator(new DecelerateInterpolator(1.6f)).start();
+            } else {
+                raiz.animate().scaleX(0f).scaleY(0f).alpha(0f).setDuration(500)
+                        .setInterpolator(new AccelerateInterpolator(1.6f))
+                        .withEndAction(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (!visibile && raiz != null) {
+                                    raiz.setVisibility(View.GONE);
+                                    try { if (resp != null) resp.pause(); } catch (Throwable x) { }
+                                }
+                            }
+                        }).start();
+            }
+        } catch (Throwable x) {
+            raiz.setVisibility(v ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -161,9 +193,11 @@ public class PallinoService extends Service {
             lp.x = sp.getInt("pallino_x", schermoW - size - dp(22));
             lp.y = sp.getInt("pallino_y", (int) (schermoH * 0.62f));
             limita();
-            pal.setVisibility(View.GONE);
+            raiz = new FrameLayout(this);
+            raiz.addView(pal, new FrameLayout.LayoutParams(-1, -1));
+            raiz.setVisibility(View.GONE);
             visibile = false;
-            wm.addView(pal, lp);
+            wm.addView(raiz, lp);
 
             resp = ObjectAnimator.ofPropertyValuesHolder(pal,
                     PropertyValuesHolder.ofFloat("scaleX", 0.86f, 0.98f),
@@ -192,7 +226,7 @@ public class PallinoService extends Service {
                                 lp.x = (int) (sx + ax);
                                 lp.y = (int) (sy + ay);
                                 limita();
-                                try { wm.updateViewLayout(pal, lp); } catch (Throwable x) { }
+                                try { wm.updateViewLayout(raiz, lp); } catch (Throwable x) { }
                                 posNuvoletta();
                             }
                             return true;
@@ -202,6 +236,8 @@ public class PallinoService extends Service {
                                 Store.p(PallinoService.this).edit().putInt("pallino_x", lp.x).putInt("pallino_y", lp.y).apply();
                             } else {
                                 togliNuvoletta(true);
+                                tacitoFinoA = System.currentTimeMillis() + 3000;
+                                imposta(false);
                                 apriKairos();
                             }
                             return true;
@@ -269,7 +305,8 @@ public class PallinoService extends Service {
         h.removeCallbacksAndMessages(null);
         try { if (resp != null) resp.cancel(); } catch (Throwable e) { }
         togliNuvoletta(false);
-        try { if (pal != null && wm != null) wm.removeView(pal); } catch (Throwable e) { }
+        try { if (raiz != null && wm != null) { raiz.animate().cancel(); wm.removeView(raiz); } } catch (Throwable e) { }
+        raiz = null;
         pal = null;
         super.onDestroy();
     }
