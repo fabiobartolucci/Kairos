@@ -866,8 +866,8 @@ async function cuffie(){
     return d.some(function(x){ return x.kind==='audiooutput' && /head|cuff|bluetooth|buds|airpod|wired|usb|auricol/i.test(x.label||''); }); }catch(e){ return false; }
 }
 async function caricaTema(t,k){
-  var key=TEMI[t]+'_'+k; if(NB[key]) return NB[key];
-  var r=await fetch('audio/'+key+'.m4a?v=1.30'); if(!r.ok) throw new Error('audio non trovato: '+key);
+  var key=TEMI[t]+'_'+k+(TEMI[t]==='treno'?'_w':''); if(NB[key]) return NB[key];
+  var r=await fetch('audio/'+key+'.m4a?v=1.31'); if(!r.ok) throw new Error('audio non trovato: '+key);
   var b=await AUD().decodeAudioData(await r.arrayBuffer()); NB[key]=b; return b;
 }
 function natStato(){ try{ return NAT?String(KairosNative.notteStato()):'idle'; }catch(e){ return 'idle'; } }

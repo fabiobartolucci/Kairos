@@ -33,6 +33,9 @@ public class NightService extends Service {
     private final Handler h = new Handler(Looper.getMainLooper());
     private long acc, ultimo;
     private PowerManager.WakeLock wl;
+    private long ov = 0;                 /* ms di sovrapposizione tra una ripetizione e l'altra (0 = giunzione nel file) */
+    private boolean nxAvv = false;
+    private float fa = 1f, fb = 0f;
 
     static boolean cuffie(Context c) {
         try {
@@ -61,8 +64,7 @@ public class NightService extends Service {
             else if (sec < 1260f) v = 1f - (sec - 1200f) / 60f;
             else { chiudi(); return; }
             vol = v;
-            try { mp.setVolume(v, v); } catch (Throwable e) { }
-            try { if (nx != null) nx.setVolume(v, v); } catch (Throwable e) { }
+            applicaVol();
             h.postDelayed(this, 200);
         }
     };
@@ -78,14 +80,17 @@ public class NightService extends Service {
         } else if (A_PAUSA.equals(a)) {
             if ("play".equals(stato) && mp != null) {
                 try { mp.pause(); } catch (Throwable e) { }
+                try { if (nxAvv && nx != null) nx.pause(); } catch (Throwable e) { }
                 stato = "pausa";
             }
         } else if (A_RIPRENDI.equals(a)) {
             if ("pausa".equals(stato) && mp != null) {
                 try { mp.start(); } catch (Throwable e) { }
+                try { if (nxAvv && nx != null) nx.start(); } catch (Throwable e) { }
                 stato = "play";
                 ultimo = SystemClock.elapsedRealtime();
                 h.post(tick);
+                if (ov > 0) { h.removeCallbacks(sorveglia); h.post(sorveglia); }
             }
         } else if (A_STOP.equals(a)) {
             chiudi();
@@ -130,8 +135,9 @@ public class NightService extends Service {
             pathAudio = "audio/" + tema + "_" + versione + ".m4a";
             vol = 0f;
             mp = nuovoPlayer();
+            ov = "treno".equals(tema) ? 400 : 0;
             mp.start();
-            collega();
+            if (ov > 0) preparaOv(); else collega();
             stato = "play";
             acc = 0;
             ultimo = SystemClock.elapsedRealtime();
@@ -153,6 +159,62 @@ public class NightService extends Service {
         m.prepare();
         return m;
     }
+
+    private void applicaVol() {
+        try { if (mp != null) mp.setVolume(vol * fa, vol * fa); } catch (Throwable e) { }
+        try { if (nx != null) nx.setVolume(vol * fb, vol * fb); } catch (Throwable e) { }
+    }
+
+    /** Sovrapposizione vera: gli ultimi `ov` ms del file si fondono con i primi `ov` ms della ripetizione successiva (potenza costante). */
+    private void preparaOv() {
+        try {
+            nx = nuovoPlayer();
+            nxAvv = false;
+            fa = 1f; fb = 0f;
+            applicaVol();
+            mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+                @Override
+                public void onCompletion(MediaPlayer m) { passa(); }
+            });
+            h.removeCallbacks(sorveglia);
+            h.post(sorveglia);
+        } catch (Throwable e) {
+            try { if (nx != null) nx.release(); } catch (Throwable x) { }
+            nx = null;
+            try { mp.setLooping(true); } catch (Throwable x) { }
+        }
+    }
+
+    private void passa() {
+        if (nx == null || !"play".equals(stato)) return;
+        MediaPlayer vecchio = mp;
+        mp = nx; nx = null;
+        if (!nxAvv) { try { mp.start(); } catch (Throwable e) { } }
+        try { vecchio.release(); } catch (Throwable e) { }
+        nxAvv = false; fa = 1f; fb = 0f;
+        applicaVol();
+        preparaOv();
+    }
+
+    private final Runnable sorveglia = new Runnable() {
+        @Override
+        public void run() {
+            if (mp == null || nx == null || !"play".equals(stato)) return;
+            try {
+                int pos = mp.getCurrentPosition(), dur = mp.getDuration();
+                long inizio = dur - ov;
+                if (!nxAvv && pos >= inizio) { nx.start(); nxAvv = true; }
+                if (nxAvv) {
+                    float p = (pos - inizio) / (float) ov;
+                    p = p < 0f ? 0f : (p > 1f ? 1f : p);
+                    fa = (float) Math.cos(p * Math.PI / 2);
+                    fb = (float) Math.sin(p * Math.PI / 2);
+                    applicaVol();
+                }
+            } catch (Throwable e) { }
+            h.postDelayed(this, 15);
+        }
+    };
 
     /** Due player che si passano il testimone: nessun vuoto tra una ripetizione e l'altra. */
     private void collega() {
