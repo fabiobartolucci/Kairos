@@ -1064,14 +1064,14 @@ async function aggiornaBlocco(forza){
   if(bloccoBusy||!CICLO.sigillato) return; if(!window.KairosNative||!KairosNative.impostaBlocco) return;
   var idx=bloccoIdx(), f=K.foto(), fi=bIds().map(function(i){var q=window.K_inq(i)||{};return i+f[i].blob.size+'_'+q.k+'_'+q.ox+'_'+q.oy}).join(',')+'|'+idx;
   var st=null; try{st=JSON.parse(localStorage.getItem('kairos_blocco')||'null')}catch(e){}
-  if(!forza && st && st.ok && st.f===fi) return;
+  if(!forza && st && st.ok && st.f===fi && (st.c||!KairosNative.salvaCollage)) return;
   bloccoBusy=true;
   try{
     var b=await componiBlocco(idx), b64=await bB64(b), r=KairosNative.impostaBlocco(b64);
     try{ if(KairosNative.salvaCollage&&KairosNative.programmaSfondo){ var nf=bIds().length; KairosNative.salvaCollage(idx,b64);
       for(var j=0;j<nf;j++){ if(j!==idx){ var bj=await componiBlocco(j); KairosNative.salvaCollage(j,await bB64(bj)); } }
       KairosNative.programmaSfondo(CICLO.ts||Date.now(),nf); } }catch(e){ LOG('collage: '+e.message); }
-    try{localStorage.setItem('kairos_blocco',JSON.stringify({f:fi,ok:r==='ok',r:r,ts:Date.now()}))}catch(e){}
+    try{localStorage.setItem('kairos_blocco',JSON.stringify({f:fi,ok:r==='ok',r:r,c:(KairosNative.salvaCollage?1:0),ts:Date.now()}))}catch(e){}
     bStato('impostazione: '+r+' (foto '+(idx+1)+')');
   }catch(e){ bStato('errore: '+e.message); }
   bloccoBusy=false;
