@@ -6,6 +6,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.provider.MediaStore;
+import android.provider.Settings;
+import androidx.core.content.ContextCompat;
+import java.io.FileOutputStream;
+import java.util.ArrayList;
+import java.util.List;
 import androidx.core.content.FileProvider;
 import java.io.File;
 import android.app.WallpaperManager;
@@ -32,7 +37,7 @@ import android.webkit.WebViewClient;
 public class MainActivity extends Activity {
     static final String HOST = "fabiobartolucci.github.io";
     static final String URL = "https://fabiobartolucci.github.io/Kairos/kairos.html";
-    static final int REQ_FILE = 11, REQ_MIC = 12, REQ_CAM = 13;
+    static final int REQ_FILE = 11, REQ_MIC = 12, REQ_CAM = 13, REQ_PERM = 14, REQ_OVL = 15;
 
     private WebView web;
     private ValueCallback<Uri[]> fileCb;
@@ -119,6 +124,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        if (code == REQ_PERM) { passoOverlay(); return; }
         if (code == REQ_MIC && micReq != null) {
             if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED)
                 micReq.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
@@ -129,6 +135,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int code, int res, Intent data) {
+        if (code == REQ_OVL) { fineSequenza(); return; }
         if (code == REQ_CAM && fileCb != null) {
             Uri u = camUri; camUri = null;
             fileCb.onReceiveValue(res == RESULT_OK && u != null ? new Uri[]{u} : null);
@@ -141,9 +148,59 @@ public class MainActivity extends Activity {
         }
     }
 
+    /* ---------- permessi: tutti alla prima apertura, in sequenza ---------- */
+    boolean overlayOk() { return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this); }
+
+    void avviaSequenzaPermessi() {
+        if (Store.p(this).getBoolean("perm_fatti", false)) return;
+        List<String> l = new ArrayList<String>();
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) l.add(Manifest.permission.RECORD_AUDIO);
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) l.add("android.permission.POST_NOTIFICATIONS");
+        if (!l.isEmpty()) { requestPermissions(l.toArray(new String[0]), REQ_PERM); return; }
+        passoOverlay();
+    }
+
+    void passoOverlay() {
+        if (!overlayOk()) {
+            try {
+                startActivityForResult(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())), REQ_OVL);
+                return;
+            } catch (Throwable e) { }
+        }
+        fineSequenza();
+    }
+
+    void fineSequenza() {
+        Store.p(this).edit().putBoolean("perm_fatti", true).apply();
+        avviaPallinoSeServe();
+    }
+
+    void avviaPallinoSeServe() {
+        try {
+            if (Store.p(this).getBoolean("pallino_on", false) && overlayOk())
+                ContextCompat.startForegroundService(this, new Intent(this, PallinoService.class));
+        } catch (Throwable e) { }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        avviaPallinoSeServe();
+    }
+
     @Override
     public void onBackPressed() {
         if (web.canGoBack()) web.goBack(); else super.onBackPressed();
+    }
+
+    void comandoNotte(String azione, String tema) {
+        try {
+            Intent i = new Intent(this, NightService.class);
+            i.setAction(azione);
+            if (tema != null) i.putExtra("tema", tema);
+            if (NightService.A_PLAY.equals(azione)) ContextCompat.startForegroundService(this, i);
+            else startService(i);
+        } catch (Throwable e) { }
     }
 
     /** Ponte verso la pagina: window.KairosNative */
@@ -203,6 +260,70 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public String versione() { return "1.1"; }
+        public String versione() { return "1.2"; }
+
+        /* ----- permessi alla prima apertura ----- */
+        @JavascriptInterface
+        public void chiediPermessi() {
+            runOnUiThread(() -> { try { avviaSequenzaPermessi(); } catch (Throwable e) { } });
+        }
+
+        /* ----- pallino flottante: attivo dopo il rito, spento al reset ----- */
+        @JavascriptInterface
+        public void pallino(final boolean on) {
+            Store.p(MainActivity.this).edit().putBoolean("pallino_on", on).apply();
+            runOnUiThread(() -> {
+                try {
+                    if (on) avviaPallinoSeServe();
+                    else stopService(new Intent(MainActivity.this, PallinoService.class));
+                } catch (Throwable e) { }
+            });
+        }
+
+        /* ----- sveglie e tema sonoro ----- */
+        @JavascriptInterface
+        public void salvaSveglie(String json) {
+            Store.p(MainActivity.this).edit().putString("sveglie", json).apply();
+            Programma.sveglie(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void impostaTema(String tema) {
+            Store.p(MainActivity.this).edit().putString("tema", tema).apply();
+        }
+
+        /* ----- viaggio notturno (servizio in primo piano) ----- */
+        @JavascriptInterface
+        public void notteAvvia(String tema) { comandoNotte(NightService.A_PLAY, tema); }
+
+        @JavascriptInterface
+        public void nottePausa() { comandoNotte(NightService.A_PAUSA, null); }
+
+        @JavascriptInterface
+        public void notteRiprendi() { comandoNotte(NightService.A_RIPRENDI, null); }
+
+        @JavascriptInterface
+        public void notteStop() { comandoNotte(NightService.A_STOP, null); }
+
+        @JavascriptInterface
+        public String notteStato() { return NightService.stato; }
+
+        /* ----- sfondo di blocco con l'app chiusa ----- */
+        @JavascriptInterface
+        public String salvaCollage(int idx, String base64Jpeg) {
+            try {
+                byte[] d = Base64.decode(base64Jpeg, Base64.DEFAULT);
+                FileOutputStream o = new FileOutputStream(new File(getFilesDir(), "collage_" + idx + ".jpg"));
+                o.write(d);
+                o.close();
+                return "ok";
+            } catch (Throwable e) { return "errore: " + e.getClass().getSimpleName(); }
+        }
+
+        @JavascriptInterface
+        public void programmaSfondo(long tsInizio, int nFoto) {
+            Store.p(MainActivity.this).edit().putLong("ciclo_ts", tsInizio).putInt("foto_n", nFoto).putInt("sfondo_idx", -1).apply();
+            Programma.sfondo(MainActivity.this);
+        }
     }
 }

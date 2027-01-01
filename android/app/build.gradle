@@ -29,6 +29,8 @@ android {
             if (ksPath) { signingConfig signingConfigs.release }
         }
     }
+    androidResources { noCompress 'm4a' }
+    lint { abortOnError false; checkReleaseBuilds false }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

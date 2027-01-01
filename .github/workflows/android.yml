@@ -2,7 +2,7 @@ name: android
 on:
   push:
     branches: [main]
-    paths: ['android/**', '.github/workflows/android.yml']
+    paths: ['android/**', '.github/workflows/android.yml', 'audio/**', 'pallino.png']
   workflow_dispatch:
 permissions:
   contents: write
@@ -34,6 +34,11 @@ jobs:
           else
             echo "Nessuna chiave: costruisco solo una prova (senza pubblicare)."
           fi
+      - name: Porta nell'app i suoni e il pallino
+        run: |
+          mkdir -p android/app/src/main/assets/audio
+          cp audio/*.m4a android/app/src/main/assets/audio/
+          cp pallino.png android/app/src/main/assets/pallino.png
       - name: Costruisci
         working-directory: android
         run: |
