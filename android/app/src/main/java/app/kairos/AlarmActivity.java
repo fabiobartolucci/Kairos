@@ -2,6 +2,7 @@ package app.kairos;
 
 import android.app.Activity;
 import android.content.BroadcastReceiver;
+import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -16,6 +17,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -28,6 +30,7 @@ public class AlarmActivity extends Activity {
     private BroadcastReceiver fine;
     private int n;
     private boolean rin = true;
+    private ObjectAnimator suX;
 
     static class XView extends View {
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -73,20 +76,34 @@ public class AlarmActivity extends Activity {
         ora.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         ora.setTextColor(Color.argb(224, 227, 233, 239));
         ora.setLetterSpacing(0.03f);
-        col.addView(ora);
-        suggerimento = new TextView(this);
-        suggerimento.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        suggerimento.setTextColor(Color.argb(102, 227, 233, 239));
-        suggerimento.setGravity(Gravity.CENTER);
-        suggerimento.setPadding((int) dp(40), (int) dp(18), (int) dp(40), 0);
-        col.addView(suggerimento);
+        ora.setGravity(Gravity.CENTER);
+        col.addView(ora, new LinearLayout.LayoutParams(-1, -2));
         root.addView(col, new FrameLayout.LayoutParams(-1, -1));
 
         final XView x = new XView(this);
         FrameLayout.LayoutParams xl = new FrameLayout.LayoutParams((int) dp(68), (int) dp(68), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         xl.bottomMargin = (int) dp(70);
         root.addView(x, xl);
+        final TextView lab = new TextView(this);
+        lab.setText("Interrompi");
+        lab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        lab.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        lab.setTextColor(Color.argb(255, 227, 233, 239));
+        lab.setLetterSpacing(0.08f);
+        lab.setGravity(Gravity.CENTER);
+        lab.setAlpha(0f);
+        FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        ll.bottomMargin = (int) dp(70 + 68 + 14);
+        root.addView(lab, ll);
         setContentView(root);
+        /* la X sale e scende piano: suggerisce il gesto senza testo */
+        final ObjectAnimator su = ObjectAnimator.ofFloat(x, "translationY", 0f, -dp(8));
+        su.setDuration(800);
+        su.setRepeatCount(ObjectAnimator.INFINITE);
+        su.setRepeatMode(ObjectAnimator.REVERSE);
+        su.setInterpolator(new AccelerateDecelerateInterpolator());
+        su.start();
+        suX = su;
 
         x.setOnTouchListener(new View.OnTouchListener() {
             float y0, dy;
@@ -94,18 +111,24 @@ public class AlarmActivity extends Activity {
             public boolean onTouch(View v, MotionEvent e) {
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        y0 = e.getRawY(); dy = 0; return true;
+                        su.cancel();
+                        y0 = e.getRawY(); dy = 0; v.setTranslationY(0); return true;
                     case MotionEvent.ACTION_MOVE:
                         dy = Math.min(0, e.getRawY() - y0);
                         v.setTranslationY(dy);
                         v.setAlpha(Math.max(0.15f, 1f + dy / (getResources().getDisplayMetrics().heightPixels * 0.5f)));
+                        lab.setTranslationY(dy);
+                        lab.setAlpha(Math.max(0f, Math.min(1f, -dy / (getResources().getDisplayMetrics().heightPixels * 0.33f))));
                         return true;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         if (-dy > getResources().getDisplayMetrics().heightPixels * 0.33f) {
                             spegni();
                         } else {
-                            v.animate().translationY(0).alpha(1f).setDuration(300).start();
+                            lab.animate().alpha(0f).translationY(0).setDuration(250).start();
+                            v.animate().translationY(0).alpha(1f).setDuration(300).withEndAction(new Runnable() {
+                                @Override public void run() { su.start(); }
+                            }).start();
                         }
                         return true;
                 }
@@ -137,9 +160,6 @@ public class AlarmActivity extends Activity {
         rin = in.getBooleanExtra("rin", true);
         String t = in.getStringExtra("hhmm");
         ora.setText(t == null ? "" : t);
-        suggerimento.setText(!rin ? "Trascina la X verso l'alto per spegnere" : n < 3
-                ? "Tocca lo schermo o premi un tasto per rinviare di 5 minuti\nTrascina la X verso l'alto per spegnere"
-                : "Trascina la X verso l'alto per spegnere");
     }
 
     private void spegni() {
@@ -150,7 +170,7 @@ public class AlarmActivity extends Activity {
     }
 
     private void rinvia() {
-        if (!rin || n >= 3) return;
+        if (!rin) return;
         Intent s = new Intent(this, AlarmService.class);
         s.setAction(AlarmService.A_RINVIA);
         try { startService(s); } catch (Throwable e) { }
@@ -160,7 +180,7 @@ public class AlarmActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         if (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN || k == KeyEvent.KEYCODE_POWER) {
-            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) rinvia();
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0 && n < 3) rinvia();
             return true;
         }
         return super.dispatchKeyEvent(e);

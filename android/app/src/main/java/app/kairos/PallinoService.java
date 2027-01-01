@@ -142,7 +142,7 @@ public class PallinoService extends Service {
             DisplayMetrics dm = getResources().getDisplayMetrics();
             schermoW = dm.widthPixels;
             schermoH = dm.heightPixels;
-            size = dp(58);
+            size = dp(48);
             SharedPreferences sp = Store.p(this);
 
             pal = new ImageView(this);
@@ -166,10 +166,10 @@ public class PallinoService extends Service {
             wm.addView(pal, lp);
 
             resp = ObjectAnimator.ofPropertyValuesHolder(pal,
-                    PropertyValuesHolder.ofFloat("scaleX", 0.94f, 0.98f),
-                    PropertyValuesHolder.ofFloat("scaleY", 0.94f, 0.98f),
-                    PropertyValuesHolder.ofFloat("alpha", 0.9f, 1f));
-            resp.setDuration(3500);
+                    PropertyValuesHolder.ofFloat("scaleX", 0.86f, 0.98f),
+                    PropertyValuesHolder.ofFloat("scaleY", 0.86f, 0.98f),
+                    PropertyValuesHolder.ofFloat("alpha", 0.78f, 1f));
+            resp.setDuration(2800);
             resp.setRepeatCount(ObjectAnimator.INFINITE);
             resp.setRepeatMode(ObjectAnimator.REVERSE);
             resp.setInterpolator(new AccelerateDecelerateInterpolator());

@@ -364,7 +364,7 @@ pan.innerHTML='<div class="panel">'+
  '<div class="sep"></div>'+
  '<label>Prova vibrazione</label><button id="gv1">Impulso 1 s</button><button id="gv2">5 impulsi 200 ms</button><button id="gv3">Continua 9,8 s</button><div class="st" id="gvs"></div>'+
  '<button id="gsv">Prova la schermata della sveglia</button>'+
- '<label>Sveglie: diagnostica</label><button id="gds">Stato delle sveglie</button><button id="gdp">Prova tra 10 secondi</button><button id="gdl">Mostra il registro</button><button id="gdc">Cancella il registro</button><div class="st" id="gdo"></div>'+
+ '<label>Sveglie: diagnostica</label><button id="gds">Stato delle sveglie</button><button id="gdp">Prova tra 10 secondi</button><button id="gdl">Mostra il registro</button><button id="gdc">Cancella il registro</button><label>Intensità massima vibrazione: <span id="gvv"></span>%</label><input type="range" id="gvr" min="5" max="100" step="1" style="width:100%"><button id="gvp">Prova vibrazione (2 secondi)</button><div class="st" id="gdo"></div>'+
  '<label>Sfondo di blocco</label><button id="gbp">Anteprima del collage</button><button id="gbi">Imposta ora lo sfondo di blocco</button><div class="st" id="gbs"></div>'+
  '<div class="sep"></div>'+
  '<label>Rigenera esperienza: cosa cancellare</label>'+
@@ -376,6 +376,9 @@ var gk=$('#gk'), gm=$('#gm'), gst=$('#gst'), gps=$('#gps');
 pan.addEventListener('click',function(e){ if(e.target===pan) pan.classList.remove('open'); });
 gk.value=G.key;
 [['gv1',1000],['gv2',[200,100,200,100,200,100,200,100,200]],['gv3',[9800]]].forEach(function(p){ $('#'+p[0]).addEventListener('click',function(){ var r; try{ r=navigator.vibrate?navigator.vibrate(p[1]):'non supportata'; }catch(e){ r='errore '+e.message; } $('#gvs').textContent=(p[0]==='gv1'?'1 s':p[0]==='gv2'?'5 impulsi':'continua')+': risposta '+r; }); });
+(function(){ var r=$('#gvr'), v=$('#gvv'); var cur=31; try{ if(window.KairosNative&&KairosNative.vibMax) cur=KairosNative.vibMax(); }catch(e){} r.value=cur; v.textContent=cur;
+  r.addEventListener('input',function(){ v.textContent=r.value; try{ KairosNative.impostaVibMax(+r.value); }catch(e){} });
+  $('#gvp').addEventListener('click',function(){ try{ KairosNative.provaVibrazione(); }catch(e){} }); })();
 function diag(f){ var o=$('#gdo'); try{ if(!window.KairosNative||!KairosNative.statoSveglie){ o.textContent='Disponibile solo nell\'app Android aggiornata.'; return; } f(o); }catch(e){ o.textContent='Errore: '+e.message; } }
 $('#gds').addEventListener('click',function(){ diag(function(o){ o.textContent=KairosNative.statoSveglie(); }); });
 $('#gdp').addEventListener('click',function(){ diag(function(o){ KairosNative.provaSveglia(); o.textContent='Sveglia di prova registrata: suona tra 10 secondi. Puoi anche bloccare il telefono. Poi premi "Mostra il registro".'; }); });
@@ -493,8 +496,8 @@ function mkLayers(parent,rito){
 /* i 4 pallini piccoli si muovono per conto loro: ampiezza, ritardo e piccola rotazione diversi dal pallino grande */
 var PAL=[{a:.20,d:.7,r:3.0},{a:.11,d:-.6,r:-2.4},{a:.25,d:1.2,r:2.0},{a:.14,d:-1.0,r:-3.2}];
 function riflessi(L,ph,c){
-  var a='scale('+(1+0.15*ph).toFixed(4)+')', b='scale('+(1+0.085*ph).toFixed(4)+')';
-  L.lu1.style.transform=a; L.lu2.style.transform=b;
+  var a='scale('+(1+0.15*ph).toFixed(4)+')', b='scale('+(1+0.085*ph).toFixed(4)+')', a8='scale('+(1+0.08*ph).toFixed(4)+')';
+  L.lu1.style.transform=(L.lp1?a8:a); L.lu2.style.transform=b;
   if(L.lp1){ for(var i=0;i<4;i++){ var P=PAL[i], pi=(c==null)?0:0.5-0.5*Math.cos(2*Math.PI*(c-P.d)/11);
     L['lp'+(i+1)].style.transform='rotate('+(P.r*pi).toFixed(3)+'deg) scale('+(1+P.a*pi).toFixed(4)+')'; } }
   if(L.o1){ L.o1.style.transform=a; L.o2.style.transform=b; }
@@ -596,6 +599,7 @@ function ciclo(){
   else if(t>=89){ op=Math.max(0,1-(t-89)/3); }
   var mp=0.006*Math.sin(t*2.1)+0.004*Math.sin(t*3.7+1);
   rb.style.transform='scale('+(sc*(1+mp)).toFixed(4)+')'; rb.style.opacity=op.toFixed(3);
+  var bbI=s.bbI||(s.bbI=s.rb.querySelector('img.bb')); if(bbI) bbI.style.filter='brightness('+(1-0.5*k).toFixed(3)+') saturate('+(1-0.6*k).toFixed(3)+')';
   riflessi(s.L,ph,cc);
   /* rivelazione: dal secondo 93, appena immagine e frase sono pronte */
   if(t>=93 && !s.riv){
@@ -606,8 +610,7 @@ function ciclo(){
   if(s.tR!=null && !s.sealed){
     var p=cl01((T-s.tR)/3), o=p;
     $('#rimg').style.filter=p<1?('brightness('+(0.1+0.9*p*p).toFixed(3)+') contrast('+(1.25-0.25*p).toFixed(3)+')'):'none';
-    if(s.t3a!=null) o*=1-0.6*cl01((T-(s.t3a+1))/Math.max(1,s.d3a-2));
-    if(s.t3b!=null) o*=1-cl01((T-(s.t3b+1))/5);
+    if(s.t3a!=null && s.t3b!=null) o*=1-cl01((T-(s.t3a+1))/Math.max(1,(s.t3b+6)-(s.t3a+1)));
     rrev.style.opacity=o.toFixed(3);
   }
   /* dito già appoggiato durante File 2: parte quando File 2 finisce */
@@ -622,7 +625,7 @@ function ciclo(){
     var q=T-s.tSig, rs=$('#rsig'), ro=0;
     if(q>=0) ro=q<4?q/4:(q<9?1:cl01(1-(q-9)/2));
     rs.style.opacity=ro.toFixed(3);
-    if(q>=11 && !s.fin){ s.fin=true; finisciSigillo(); }
+    if(q>=12 && !s.fin){ s.fin=true; finisciSigillo(); }
   }
 }
 
@@ -692,12 +695,12 @@ function sigilla(){
   var T=S.ctx.currentTime;
   S.srcs.forEach(function(s){ try{s.stop()}catch(e){} }); S.srcs=[];
   S.formula=scegliFormula(); $('#rsig').textContent=SIGILLO_TXT[S.formula];
-  S.tSig=T+1.25;                                      /* vuoto digitale 1,25 s, poi dissolvenza in ingresso 4 s */
+  S.tSig=T+4;                                         /* nero 4 s, poi dissolvenza in ingresso 4 s */
   LOG('sigillo: formula '+(S.formula+1));
 }
 function finisciSigillo(){
   CICLO.sigillato=true; CICLO.frase=prep.frase||''; CICLO.fidati=false; CICLO.sveglia=false; CICLO.ts=Date.now(); salvaCiclo();
-  var _pv=prep.img; K.home(); applicaCiclo(); fine();
+  var _pv=prep.img; K.home(); applicaCiclo(); fine(true);
   idbPut('pov',{img:_pv}).then(function(){ setTimeout(function(){ aggiornaBlocco(true); },900); });
 }
 
@@ -720,7 +723,7 @@ rito.addEventListener('contextmenu',function(e){ e.preventDefault(); });
 rito.addEventListener('selectstart',function(e){ e.preventDefault(); });
 rito.addEventListener('dragstart',function(e){ e.preventDefault(); });
 
-function fine(){
+function fine(lento){
   if(!S) return; LOG('fine a t='+(S.ctx.currentTime-S.T0).toFixed(1)+' s');
   cancelAnimationFrame(S.raf); vibraStop();
   S.srcs.forEach(function(s){try{s.stop()}catch(e){}});
@@ -728,7 +731,8 @@ function fine(){
   try{S.wl&&S.wl.release()}catch(e){}
   clearTimeout(S.stT);
   S=null; attivo=false;
-  var tc=document.querySelector('meta[name=theme-color]'); if(tc) tc.setAttribute('content','#142130'); document.documentElement.style.background=''; document.body.style.background=''; try{ if(window.KairosNative) KairosNative.colore(20,33,48); }catch(e){}
+  function ripristina(){ var tc=document.querySelector('meta[name=theme-color]'); if(tc) tc.setAttribute('content','#142130'); document.documentElement.style.background=''; document.body.style.background=''; try{ if(window.KairosNative) KairosNative.colore(20,33,48); }catch(e){} }
+  if(lento){ rito.style.transition='opacity 4s ease,visibility 0s 4s'; setTimeout(ripristina,1800); setTimeout(function(){ rito.style.transition=''; },4400); } else ripristina();
   rito.classList.remove('on'); $('#rstopb').classList.remove('on'); $('#rpop').classList.remove('on');
 }
 
@@ -848,11 +852,13 @@ async function cuffie(){
 }
 async function caricaTema(t,k){
   var key=TEMI[t]+'_'+k; if(NB[key]) return NB[key];
-  var r=await fetch('audio/'+key+'.m4a'); if(!r.ok) throw new Error('audio non trovato: '+key);
+  var r=await fetch('audio/'+key+'.m4a?v=1.27'); if(!r.ok) throw new Error('audio non trovato: '+key);
   var b=await AUD().decodeAudioData(await r.arrayBuffer()); NB[key]=b; return b;
 }
 function natStato(){ try{ return NAT?String(KairosNative.notteStato()):'idle'; }catch(e){ return 'idle'; } }
-function pbAgg(){ var st=natStato(); ps.querySelectorAll('.pbt').forEach(function(x){ var c=x.getAttribute('data-c'); var pl=NAT?st==='play':(!!NS&&!NS.pausa), pa=NAT?st==='pausa':(!!NS&&NS.pausa); if(c==='play') x.classList.toggle('on',pl); if(c==='pausa') x.classList.toggle('on',pa); }); }
+var ATT={st:null,t:0};
+function attesa(x){ ATT.st=x; ATT.t=Date.now(); pbAgg(); }
+function pbAgg(){ var st=natStato(); if(NAT&&ATT.st){ if(st===ATT.st||Date.now()-ATT.t>4000) ATT.st=null; else st=ATT.st; } ps.querySelectorAll('.pbt').forEach(function(x){ var c=x.getAttribute('data-c'); var pl=NAT?st==='play':(!!NS&&!NS.pausa), pa=NAT?st==='pausa':(!!NS&&NS.pausa); if(c==='play') x.classList.toggle('on',pl); if(c==='pausa') x.classList.toggle('on',pa); }); }
 if(NAT) setInterval(pbAgg,1000);
 function stopDemo(){ if(DM){ try{ DM.g.gain.cancelScheduledValues(AU.currentTime); DM.g.gain.setTargetAtTime(0,AU.currentTime,0.03); DM.s.stop(AU.currentTime+0.2); }catch(e){} DM=null; if(!NS) elPause(); } }
 async function demo(i){
@@ -865,7 +871,7 @@ async function demo(i){
   }catch(e){}
 }
 async function notteAvvia(){
-  if(NAT){ stopDemo(); try{ KairosNative.notteAvvia(TEMI[selTema]); }catch(e){} setTimeout(pbAgg,500); return; }
+  if(NAT){ stopDemo(); attesa('play'); try{ KairosNative.notteAvvia(TEMI[selTema]); }catch(e){} setTimeout(pbAgg,500); return; }
   if(NS||nPending) return; nPending=true;
   try{
     var c=AUD(); elPlay(); await c.resume(); stopDemo();
@@ -883,10 +889,10 @@ async function notteAvvia(){
   }catch(e){ NS=null; }
   nPending=false; pbAgg();
 }
-function nottePausa(){ if(NAT){ try{ KairosNative.nottePausa(); }catch(e){} setTimeout(pbAgg,300); return; } if(!NS||NS.pausa) return; NS.pausa=true; AU.suspend(); if('mediaSession' in navigator) navigator.mediaSession.playbackState='paused'; pbAgg(); }
-function notteRiprendi(){ if(NAT){ try{ KairosNative.notteRiprendi(); }catch(e){} setTimeout(pbAgg,300); return; } if(!NS||!NS.pausa) return; NS.pausa=false; elPlay(); AU.resume(); if('mediaSession' in navigator) navigator.mediaSession.playbackState='playing'; pbAgg(); }
+function nottePausa(){ if(NAT){ attesa('pausa'); try{ KairosNative.nottePausa(); }catch(e){} setTimeout(pbAgg,300); return; } if(!NS||NS.pausa) return; NS.pausa=true; AU.suspend(); if('mediaSession' in navigator) navigator.mediaSession.playbackState='paused'; pbAgg(); }
+function notteRiprendi(){ if(NAT){ attesa('play'); try{ KairosNative.notteRiprendi(); }catch(e){} setTimeout(pbAgg,300); return; } if(!NS||!NS.pausa) return; NS.pausa=false; elPlay(); AU.resume(); if('mediaSession' in navigator) navigator.mediaSession.playbackState='playing'; pbAgg(); }
 function notteStop(){
-  if(NAT){ try{ KairosNative.notteStop(); }catch(e){} setTimeout(pbAgg,300); return; }
+  if(NAT){ attesa('idle'); try{ KairosNative.notteStop(); }catch(e){} setTimeout(pbAgg,300); return; }
   var ns=NS; if(!ns) return; NS=null; pbAgg();
   AU.resume().then(function(){ var n=AU.currentTime; try{ ns.g.gain.cancelScheduledValues(n); ns.g.gain.setValueAtTime(ns.g.gain.value,n); ns.g.gain.linearRampToValueAtTime(0,n+0.3); ns.s.stop(n+0.35); }catch(e){} setTimeout(elPause,500); });
   if('mediaSession' in navigator) navigator.mediaSession.playbackState='none';

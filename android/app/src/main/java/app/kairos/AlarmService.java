@@ -42,6 +42,15 @@ public class AlarmService extends Service {
     private boolean rin = true, aum = true;
     private PowerManager.WakeLock wl;
     private BroadcastReceiver scr;
+    static final long SUONERIA_MS = 5 * 60 * 1000L;
+    private final Runnable auto = new Runnable() {
+        @Override
+        public void run() {
+            if (!suona || !rin || n >= 3) return;
+            Store.log(AlarmService.this, "5 minuti di suoneria senza tocco: rinvio automatico");
+            rinvia();
+        }
+    };
 
     private final Runnable rampa = new Runnable() {
         @Override
@@ -112,7 +121,7 @@ public class AlarmService extends Service {
         try {
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
             wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kairos:sveglia");
-            wl.acquire(10 * 60 * 1000L);
+            wl.acquire((rin && n < 3) ? 7 * 60 * 1000L : 60 * 60 * 1000L);
         } catch (Throwable e) { }
         /* apre la schermata del Risveglio anche se il telefono è in uso o bloccato */
         try {
@@ -121,11 +130,12 @@ public class AlarmService extends Service {
         } catch (Throwable e) { Store.log(this, "ERRORE apertura schermata: " + e); }
         suonaAudio();
         vibra();
+        if (rin && n < 3) h.postDelayed(auto, SUONERIA_MS);
         /* tasto laterale: spegnere lo schermo durante la sveglia = rinvio */
         scr = new BroadcastReceiver() {
             @Override
             public void onReceive(Context c, Intent i) {
-                if (suona && SystemClock.elapsedRealtime() - t0 > 1500) rinvia();
+                if (suona && n < 3 && SystemClock.elapsedRealtime() - t0 > 1500) rinvia();
             }
         };
         if (rin) try { ContextCompat.registerReceiver(this, scr, new IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED); } catch (Throwable e) { }
@@ -154,7 +164,10 @@ public class AlarmService extends Service {
         Intent st = new Intent(this, AlarmService.class);
         st.setAction(A_STOP);
         PendingIntent stop = PendingIntent.getService(this, 2, st, f);
-        return new NotificationCompat.Builder(this, "kairos_sveglia")
+        Intent rv = new Intent(this, AlarmService.class);
+        rv.setAction(A_RINVIA);
+        PendingIntent rinv = PendingIntent.getService(this, 5, rv, f);
+        NotificationCompat.Builder nb = new NotificationCompat.Builder(this, "kairos_sveglia")
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle("Kairos")
                 .setContentText(hhmm)
@@ -163,8 +176,9 @@ public class AlarmService extends Service {
                 .setOngoing(true)
                 .setFullScreenIntent(fs, true)
                 .setContentIntent(fs)
-                .addAction(0, "Spegni", stop)
-                .build();
+                .addAction(0, "Spegni", stop);
+        if (rin && n < 3) nb.addAction(0, "Rinvia", rinv);
+        return nb.build();
     }
 
     private void suonaAudio() {
@@ -187,7 +201,7 @@ public class AlarmService extends Service {
         } catch (Throwable e) { Store.log(this, "ERRORE audio: " + e); }
     }
 
-    /** Vibrazione continua e leggerissima all'inizio, sempre più incalzante: segue il crescendo del volume. */
+    /** Vibrazione: 10 s di solo suono, poi impulsi brevissimi che si allungano fino a diventare continui (circa 60 s). */
     private void vibra() {
         try {
             JSONArray arr = Programma.leggiSveglie(this);
@@ -199,25 +213,41 @@ public class AlarmService extends Service {
                     .setUsage(AudioAttributes.USAGE_ALARM)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
             if (Build.VERSION.SDK_INT >= 26) {
-                int passi = 30;
-                long[] t = new long[passi];
-                int[] amp = new int[passi];
-                for (int k = 0; k < passi; k++) {
-                    t[k] = 500;
-                    float f = (float) k / (passi - 1);
-                    amp[k] = Math.max(1, Math.min(255, (int) (8 + (190 - 8) * f)));
+                int pct = Store.p(this).getInt("vib_max", 31);
+                int max = Math.max(1, Math.min(255, Math.round(255f * pct / 100f)));
+                int min = Math.max(1, Math.round(max * 0.15f));
+                int cicli = 60;
+                long[] t = new long[1 + cicli * 2 + 1];
+                int[] amp = new int[t.length];
+                t[0] = 10000; amp[0] = 0;
+                for (int k = 0; k < cicli; k++) {
+                    float f = (float) k / (cicli - 1);
+                    long on = 40 + Math.round(960 * f);
+                    t[1 + k * 2] = on;
+                    amp[1 + k * 2] = Math.max(1, Math.round(min + (max - min) * f));
+                    t[2 + k * 2] = Math.max(1, 1000 - on);
+                    amp[2 + k * 2] = 0;
                 }
-                v.vibrate(VibrationEffect.createWaveform(t, amp, passi - 1), aa);
+                t[t.length - 1] = 1000; amp[t.length - 1] = max;
+                if (v.hasAmplitudeControl()) v.vibrate(VibrationEffect.createWaveform(t, amp, t.length - 1), aa);
+                else v.vibrate(VibrationEffect.createWaveform(t, t.length - 1), aa);
             } else {
-                v.vibrate(new long[]{0, 400, 600}, 0);
+                v.vibrate(new long[]{10000, 80, 900}, 1);
             }
-        } catch (Throwable e) { }
+        } catch (Throwable e) { Store.log(this, "ERRORE vibrazione: " + e); }
     }
 
     private void rinvia() {
         if (!suona || !rin) return;
-        if (n >= 3) return;
+        if (n >= 3) {
+            Store.log(this, "tocco sull'ultima suoneria: sveglia spenta");
+            Programma.annullaRinvio(this);
+            ferma();
+            stopSelf();
+            return;
+        }
         int i = idx, nn = n + 1;
+        Store.log(this, "rinvio richiesto: risuona tra 5 minuti");
         ferma();
         Programma.rinvio(this, i, nn);
         stopSelf();

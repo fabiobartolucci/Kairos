@@ -289,6 +289,26 @@ public class MainActivity extends Activity {
         public String logSveglie() { return Store.p(MainActivity.this).getString("log_sv", ""); }
 
         @JavascriptInterface
+        public void impostaVibMax(int pct) { Store.p(MainActivity.this).edit().putInt("vib_max", Math.max(5, Math.min(100, pct))).apply(); }
+
+        @JavascriptInterface
+        public int vibMax() { return Store.p(MainActivity.this).getInt("vib_max", 31); }
+
+        /** Prova: 2 secondi continui all'intensità massima scelta. */
+        @JavascriptInterface
+        public void provaVibrazione() {
+            try {
+                android.os.Vibrator v = (android.os.Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                if (v == null || !v.hasVibrator()) return;
+                int max = Math.max(1, Math.min(255, Math.round(255f * vibMax() / 100f)));
+                if (Build.VERSION.SDK_INT >= 26) {
+                    if (v.hasAmplitudeControl()) v.vibrate(android.os.VibrationEffect.createOneShot(2000, max));
+                    else v.vibrate(android.os.VibrationEffect.createOneShot(2000, android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+                } else v.vibrate(2000);
+            } catch (Throwable e) { }
+        }
+
+        @JavascriptInterface
         public void logPulisci() { Store.p(MainActivity.this).edit().remove("log_sv").apply(); }
 
         /* ----- permessi alla prima apertura ----- */

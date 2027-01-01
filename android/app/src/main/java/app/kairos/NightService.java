@@ -27,7 +27,9 @@ public class NightService extends Service {
     static final int ID = 31;
     static volatile String stato = "idle";
 
-    private MediaPlayer mp;
+    private MediaPlayer mp, nx;
+    private String pathAudio;
+    private float vol = 0f;
     private final Handler h = new Handler(Looper.getMainLooper());
     private long acc, ultimo;
     private PowerManager.WakeLock wl;
@@ -58,7 +60,9 @@ public class NightService extends Service {
             else if (sec <= 1200f) v = 1f;
             else if (sec < 1260f) v = 1f - (sec - 1200f) / 60f;
             else { chiudi(); return; }
+            vol = v;
             try { mp.setVolume(v, v); } catch (Throwable e) { }
+            try { if (nx != null) nx.setVolume(v, v); } catch (Throwable e) { }
             h.postDelayed(this, 200);
         }
     };
@@ -123,17 +127,11 @@ public class NightService extends Service {
         } catch (Throwable e) { }
         try {
             String versione = cuffie(this) ? "cuffie" : "speaker";
-            AssetFileDescriptor fd = getAssets().openFd("audio/" + tema + "_" + versione + ".m4a");
-            mp = new MediaPlayer();
-            mp.setAudioAttributes(new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
-            mp.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
-            fd.close();
-            mp.setLooping(true);
-            mp.setVolume(0f, 0f);
-            mp.prepare();
+            pathAudio = "audio/" + tema + "_" + versione + ".m4a";
+            vol = 0f;
+            mp = nuovoPlayer();
             mp.start();
+            collega();
             stato = "play";
             acc = 0;
             ultimo = SystemClock.elapsedRealtime();
@@ -143,11 +141,48 @@ public class NightService extends Service {
         }
     }
 
+    private MediaPlayer nuovoPlayer() throws Exception {
+        AssetFileDescriptor fd = getAssets().openFd(pathAudio);
+        MediaPlayer m = new MediaPlayer();
+        m.setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+        m.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
+        fd.close();
+        m.setVolume(vol, vol);
+        m.prepare();
+        return m;
+    }
+
+    /** Due player che si passano il testimone: nessun vuoto tra una ripetizione e l'altra. */
+    private void collega() {
+        try {
+            nx = nuovoPlayer();
+            mp.setNextMediaPlayer(nx);
+            mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+                @Override
+                public void onCompletion(MediaPlayer m) {
+                    try { m.release(); } catch (Throwable e) { }
+                    if (nx == null) return;
+                    mp = nx;
+                    nx = null;
+                    collega();
+                }
+            });
+        } catch (Throwable e) {
+            try { if (nx != null) nx.release(); } catch (Throwable x) { }
+            nx = null;
+            try { mp.setLooping(true); } catch (Throwable x) { }
+        }
+    }
+
     private void chiudi() {
         stato = "idle";
         h.removeCallbacksAndMessages(null);
         try { if (mp != null) { mp.stop(); mp.release(); } } catch (Throwable e) { }
         mp = null;
+        try { if (nx != null) nx.release(); } catch (Throwable e) { }
+        nx = null;
         try { if (wl != null && wl.isHeld()) wl.release(); } catch (Throwable e) { }
         wl = null;
         try { stopForeground(true); } catch (Throwable e) { }
@@ -160,6 +195,8 @@ public class NightService extends Service {
         h.removeCallbacksAndMessages(null);
         try { if (mp != null) { mp.release(); } } catch (Throwable e) { }
         mp = null;
+        try { if (nx != null) nx.release(); } catch (Throwable e) { }
+        nx = null;
         try { if (wl != null && wl.isHeld()) wl.release(); } catch (Throwable e) { }
         super.onDestroy();
     }

@@ -140,6 +140,11 @@ final class Programma {
             }
             AlarmManager.AlarmClockInfo ai = am.getNextAlarmClock();
             sb.append("Prossima sveglia nota al sistema: ").append(ai == null ? "nessuna" : f.format(new java.util.Date(ai.getTriggerTime()))).append("\n");
+            try {
+                android.os.Vibrator vb = (android.os.Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
+                sb.append("Vibrazione: ").append(vb == null || !vb.hasVibrator() ? "assente" : (Build.VERSION.SDK_INT >= 26 && vb.hasAmplitudeControl() ? "intensità regolabile" : "intensità NON regolabile (solo impulsi)"));
+                sb.append(", massimo ").append(Store.p(c).getInt("vib_max", 31)).append("%\n");
+            } catch (Throwable e) { }
             sb.append("Tema: ").append(Store.p(c).getString("tema", "treno"));
         } catch (Throwable e) { sb.append("ERRORE: ").append(e); }
         return sb.toString();
